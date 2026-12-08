@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Preview Mobile — Peta Interaktif BHUMI ATR/BPN</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{min-height:100vh;background:#0f172a;color:#f8fafc;font-family:'Segoe UI',Arial,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:18px;gap:14px}
+.bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:center}
+.bar button,.bar a{background:#1e293b;color:#e2e8f0;border:1px solid #334155;border-radius:999px;padding:7px 14px;font-size:12px;font-weight:600;cursor:pointer;text-decoration:none}
+.bar button.on{background:#1a73e8;border-color:#1a73e8;color:#fff}
+.phone{background:#111827;border:10px solid #1e293b;border-radius:36px;box-shadow:0 24px 60px rgba(0,0,0,.6);overflow:hidden;transition:width .25s,height .25s}
+iframe{display:block;width:100%;height:100%;border:none;background:#fff}
+</style>
+</head>
+<body>
+<div class="bar">
+  <button class="on" onclick="setSize(390,844,this)">HP (390×844)</button>
+  <button onclick="setSize(375,667,this)">HP Kecil (375×667)</button>
+  <button onclick="setSize(768,1024,this)">Tablet (768×1024)</button>
+  <a href="peta.html">Buka Layar Penuh ↗</a>
+</div>
+<div id="frame" class="phone" style="width:390px;height:844px">
+  <iframe src="peta.html"></iframe>
+</div>
+<script>
+function setSize(w,h,btn){
+  const f=document.getElementById('frame');
+  f.style.width=w+'px'; f.style.height=h+'px';
+  document.querySelectorAll('.bar button').forEach(b=>b.classList.remove('on'));
+  btn.classList.add('on');
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,185 @@
+const D = window.BHUMI_DATA;
+let map, landLayer, labelLayer, parcelLayer, baseLayer, currentBase = 'light';
+let overlayOn = true, opacity = 0.85, saved = [];
+const state = { tanah: true, label: true };
+
+/* ---- Overlay: warnai ulang tile peta agar mirip pola BHUMI (oranye / hijau / biru) ---- */
+const LandLayer = L.GridLayer.extend({
+  createTile(coords, done) {
+    const c = document.createElement('canvas');
+    c.width = c.height = 256;
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    const over = Math.max(0, coords.z - 18);
+    const scale = Math.pow(2, over);
+    const zx = Math.floor(coords.x / scale), zy = Math.floor(coords.y / scale), zz = Math.min(coords.z, 18);
+    const s = 'abcd'[(zx + zy) % 4];
+    img.onload = () => {
+      try {
+        const sw = 256 / scale, sx = (coords.x % scale) * sw, sy = (coords.y % scale) * sw;
+        ctx.drawImage(img, sx, sy, sw, sw, 0, 0, 256, 256);
+        const im = ctx.getImageData(0, 0, 256, 256), d = im.data;
+        for (let i = 0; i < d.length; i += 4) {
+          const r = d[i], g = d[i + 1], b = d[i + 2];
+          const lum = (r + g + b) / 3;
+          let o;
+          if (lum >= 252) o = [125, 207, 133];
+          else if (lum <= 224 || b > r + 10) o = [47, 105, 160];
+          else o = [251, 190, 90];
+          d[i] = o[0]; d[i + 1] = o[1]; d[i + 2] = o[2]; d[i + 3] = 255;
+        }
+        ctx.putImageData(im, 0, 0);
+      } catch (e) { /* CORS gagal: biarkan tile kosong */ }
+      done(null, c);
+    };
+    img.onerror = () => done(null, c);
+    img.src = `https://${s}.basemaps.cartocdn.com/light_nolabels/${zz}/${zx}/${zy}.png`;
+    return c;
+  }
+});
+
+const bases = {
+  light: () => L.tileLayer('https://mt{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', { subdomains: '0123', maxNativeZoom: 20, maxZoom: 22 }),
+  sat: () => L.tileLayer('https://mt{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}', { subdomains: '0123', maxNativeZoom: 20, maxZoom: 22 }),
+  osm: () => L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 18, maxZoom: 22 }),
+  dark: () => L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 16, maxZoom: 22 })
+};
+
+map = L.map('map', { center: D.center, zoom: D.zoom, zoomControl: false, attributionControl: false, maxZoom: 22 });
+map.createPane('labels'); map.getPane('labels').style.zIndex = 450; map.getPane('labels').style.pointerEvents = 'none';
+baseLayer = bases.light().addTo(map);
+landLayer = L.layerGroup();
+const GridLayer = L.GridLayer.extend({
+  createTile() {
+    const c = document.createElement('canvas'); c.width = c.height = 512;
+    const ctx = c.getContext('2d');
+    ctx.strokeStyle = 'rgba(25, 118, 210, 0.55)'; ctx.lineWidth = 1;
+    ctx.strokeRect(0, 0, 512, 512);
+    return c;
+  }
+});
+new GridLayer({ tileSize: 512, zIndex: 420 }).addTo(map);
+labelLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { pane: 'labels', maxNativeZoom: 18, maxZoom: 22 });
+
+parcelLayer = L.geoJSON(D.parcel, {
+  style: { color: '#e53935', weight: 2, fillColor: '#c9a227', fillOpacity: 0.8 },
+  onEachFeature: (f, l) => l.on('click', e => { if (window.toolMode) return; L.DomEvent.stopPropagation(e); showInfo(f.properties); })
+}).addTo(map);
+
+map.on('mousemove', e => $('coord').textContent = e.latlng.lat.toFixed(5) + ', ' + e.latlng.lng.toFixed(5));
+map.on('zoomend moveend', updateScale);
+updateScale();
+map.on('click', () => { $('info').classList.remove('on'); $('basemapPop').classList.remove('on'); $('suggest').classList.remove('on'); });
+
+function $(id) { return document.getElementById(id); }
+function toggleEl(id) { $(id).classList.toggle('on'); }
+function openModal(id) { $(id).classList.add('on'); }
+function closeModal(id) { $(id).classList.remove('on'); }
+function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('on'); setTimeout(() => el.classList.remove('on'), 2200); }
+
+function updateScale() {
+  const mpp = 156543.03392 * Math.cos(map.getCenter().lat * Math.PI / 180) / Math.pow(2, map.getZoom());
+  const nice = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000];
+  let m = nice[0]; for (const n of nice) if (n / mpp <= 80) m = n;
+  $('scaleTxt').textContent = m >= 1000 ? (m / 1000) + ' km' : m + ' m';
+}
+
+/* ---- Panels ---- */
+function openPanel(id) {
+  const was = $(id).classList.contains('on');
+  closePanels();
+  if (!was) {
+    $(id).classList.add('on');
+    document.querySelectorAll('.rail-item[data-panel="' + id + '"]').forEach(b => b.classList.add('active'));
+    if (id === 'panelMeja') renderMeja();
+    if (id === 'panelKatalog') renderKatalog();
+  }
+}
+function closePanels() {
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('on'));
+  document.querySelectorAll('.rail-item').forEach(b => b.classList.remove('active'));
+}
+
+function renderMeja() {
+  const act = D.catalog.filter(l => state[l.id]);
+  $('mejaBody').innerHTML = act.length ? act.map(l => `
+    <div class="card"><h4>${l.name}</h4><p>${l.desc}</p>
+      ${l.id === 'tanah' ? `<div class="row">Opasitas <input type="range" min="0.2" max="1" step="0.05" value="${opacity}" oninput="setOpacity(this.value)"></div>` : ''}
+      ${l.legend.map(x => `<div class="lg"><i style="background:${x[0]}"></i>${x[1]}</div>`).join('')}
+      <div style="margin-top:8px"><button class="btn ghost" onclick="setLayer('${l.id}',false)">Hapus</button></div>
+    </div>`).join('') : '<div class="empty">Meja Kerja kosong.<br>Tambahkan data dari Katalog.</div>';
+}
+function renderKatalog() {
+  $('katalogBody').innerHTML = D.catalog.map(l => `
+    <div class="card"><h4>${l.name}</h4><p>${l.desc}</p>
+      <button class="btn ${state[l.id] ? 'ghost' : ''}" onclick="setLayer('${l.id}',${!state[l.id]})">${state[l.id] ? 'Hapus dari Meja Kerja' : 'Tambah ke Meja Kerja'}</button>
+    </div>`).join('');
+}
+function setLayer(id, on) {
+  state[id] = on;
+  if (id === 'tanah') { on ? (landLayer.addTo(map), parcelLayer.addTo(map)) : (map.removeLayer(landLayer), map.removeLayer(parcelLayer)); }
+  if (id === 'label') { on ? labelLayer.addTo(map) : map.removeLayer(labelLayer); }
+  renderMeja(); renderKatalog();
+}
+function setOpacity(v) { opacity = +v; if (landLayer.setOpacity) landLayer.setOpacity(opacity); }
+function toggleOverlay() {
+  overlayOn = !overlayOn;
+  overlayOn ? landLayer.addTo(map) : map.removeLayer(landLayer);
+  overlayOn ? parcelLayer.addTo(map) : map.removeLayer(parcelLayer);
+  state.tanah = overlayOn;
+  $('btnOverlay').classList.toggle('on', !overlayOn);
+}
+
+/* ---- Search ---- */
+function matches(q) { q = q.trim().toLowerCase(); return q ? D.places.filter(p => p.name.toLowerCase().includes(q)) : []; }
+$('q').addEventListener('input', e => {
+  const m = matches(e.target.value), s = $('suggest');
+  s.innerHTML = m.map((p, i) => `<div onclick="goPlace(${D.places.indexOf(p)})">${p.name}</div>`).join('') ||
+    (e.target.value ? '<div>Lokasi tidak ditemukan<small>Coba: Bundaran HI, Monas, Bandung</small></div>' : '');
+  s.classList.toggle('on', !!e.target.value);
+});
+$('q').addEventListener('keydown', e => { if (e.key === 'Enter') doSearch(); });
+function doSearch() { const m = matches($('q').value); if (m.length) goPlace(D.places.indexOf(m[0])); else toast('Lokasi tidak ditemukan'); }
+function goPlace(i) { const p = D.places[i]; map.flyTo([p.lat, p.lng], p.zoom, { duration: 1.2 }); $('q').value = p.name; $('suggest').classList.remove('on'); }
+function panelSearch(v) {
+  const m = matches(v);
+  $('cariRes').innerHTML = m.map(p => `<div class="res" onclick="goPlace(${D.places.indexOf(p)})">${p.name}</div>`).join('') || (v ? '<div class="empty">Tidak ditemukan</div>' : '');
+}
+
+/* ---- Info bidang & koleksi ---- */
+let curProps = null;
+function showInfo(p) {
+  curProps = p;
+  $('infoBody').innerHTML = '<table>' + Object.entries(p).map(([k, v]) => `<tr><td>${k}</td><td><b>${v}</b></td></tr>`).join('') + '</table>' +
+    '<button class="btn" onclick="saveColl()">★ Simpan ke Koleksi</button>';
+  $('info').classList.add('on');
+}
+function saveColl() { if (curProps && !saved.includes(curProps)) saved.push(curProps); toast('Disimpan ke Koleksi'); }
+function showCollection() {
+  openPanel('panelMeja');
+  $('mejaBody').innerHTML = '<h4 style="font-size:13px;margin-bottom:8px">Koleksi</h4>' +
+    (saved.length ? saved.map(s => `<div class="card"><h4>${s.NIB}</h4><p>${s['Tipe Hak']}</p></div>`).join('') : '<div class="empty">Belum ada koleksi.<br>Klik bidang di peta lalu simpan.</div>');
+}
+
+/* ---- Controls ---- */
+function setBase(k, el) {
+  map.removeLayer(baseLayer);
+  baseLayer = bases[k]().addTo(map);
+  baseLayer.bringToBack();
+  currentBase = k;
+  if (typeof bidangLayers !== 'undefined') {
+    const fo = (k === 'light' || k === 'osm') ? 0.85 : 0.45;
+    Object.values(bidangLayers).forEach(l => l.setStyle({ fillOpacity: fo }));
+  }
+  if (k !== 'light' && state.tanah) setLayer('tanah', false);
+  document.querySelectorAll('.bm').forEach(b => b.classList.remove('on'));
+  if (el) el.classList.add('on');
+}
+function toggle3D() { const on = $('mapWrapper').classList.toggle('mode-3d'); $('btn3d').classList.toggle('on', on); }
+function resetView() { map.flyTo(D.center, D.zoom); }
+function locate() {
+  if (!navigator.geolocation) return toast('Geolokasi tidak didukung');
+  navigator.geolocation.getCurrentPosition(p => map.flyTo([p.coords.latitude, p.coords.longitude], 17), () => toast('Lokasi tidak diizinkan'));
+}
+function toggleDark() { document.body.classList.toggle('dark'); }
