@@ -128,7 +128,7 @@ const ATLAS = [
   { n: 'Kota Bandung — Peta Terang', lat: -6.9175, lng: 107.6191, z: 14, base: 'light', ov: true },
   { n: 'Kota Surabaya — Peta Jalan', lat: -7.2575, lng: 112.7521, z: 14, base: 'osm', ov: false }
 ];
-function applyAtlas(i) { const a = ATLAS[i]; setBase(a.base, document.querySelectorAll('.bm')[{ light: 0, sat: 1, osm: 2, dark: 3 }[a.base]]); setLayer('tanah', a.ov); map.flyTo([a.lat, a.lng], a.z); }
+function applyAtlas(i) { const a = ATLAS[i]; setBase(a.base, document.querySelectorAll('.bm')[{ light: 0, osm: 1, sat: 2, topo: 3, dark: 4 }[a.base]]); setLayer('tanah', a.ov); map.flyTo([a.lat, a.lng], a.z); }
 
 /* ---------- Data Saya ---------- */
 function addUser(name, layer) {
@@ -250,6 +250,11 @@ function toggleSidebarSwitch() {
   const on = sw.classList.toggle('on');
   document.body.classList.toggle('no-rail', !on);
 }
+if (window.innerWidth <= 640) {
+  document.body.classList.add('no-rail');
+  const sw = $('sidebarSwitch');
+  if (sw) sw.classList.remove('on');
+}
 
 const ICONS = {
   meja: '<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>',
@@ -273,7 +278,7 @@ const MENU_GROUPS = [
   [
     ['Meja Kerja', 'p:panelMeja', 'meja'],
     ['Pencarian', 'p:panelCari', 'cari'],
-    ['Katalog Data', 'p:panelKatalog', 'katalog']
+    ['Katalog Data', 'layersModal', 'katalog']
   ],
   [
     ['Brankas Elektronik', 'brankas', 'brankas'],
@@ -301,6 +306,7 @@ $('menuBody').innerHTML = MENU_GROUPS.map(grp =>
 ).join('');
 
 function menuGo(k) {
+  if (k === 'layersModal') { closePanels(); return openLayersModal(); }
   if (k.startsWith('p:')) { closePanels(); return openPanel(k.slice(2)); }
   if (k === 'rute') { closePanels(); return toast('Klik dua titik di Pengukuran untuk rute'); }
   if (k === 'dark') { toggleDark(); return; }
@@ -339,16 +345,57 @@ $('q').addEventListener('input', e => {
   }, 500);
 });
 
-/* ---------- Meja Kerja (termasuk data pengguna & digitasi) ---------- */
+/* ---------- Meja Kerja (tampilan daftar persis BHUMI + data pengguna & digitasi) ---------- */
+const mejaOpen = {};
+function toggleMejaDetail(id) {
+  mejaOpen[id] = !mejaOpen[id];
+  const d = $('md-' + id), c = $('mc-' + id);
+  if (d) d.classList.toggle('on', mejaOpen[id]);
+  if (c) c.classList.toggle('open', mejaOpen[id]);
+}
+function clearAllMejaLayers() {
+  D.catalog.forEach(l => { if (state[l.id]) setLayer(l.id, false); });
+  while (userLayers.length) { map.removeLayer(userLayers[0].layer); userLayers.shift(); }
+  renderMeja();
+  toast('Semua layer dihapus');
+}
 function renderMeja() {
-  const act = D.catalog.filter(l => state[l.id]);
-  let h = act.map(l => `<div class="card"><h4>${l.name}</h4><p>${l.desc}</p>
-    ${l.id === 'tanah' ? `<div class="row">Opasitas <input type="range" min="0.2" max="1" step="0.05" value="${opacity}" oninput="setOpacity(this.value)"></div>` : ''}
-    ${l.legend.map(x => `<div class="lg"><i style="background:${x[0]}"></i>${x[1]}</div>`).join('')}
-    <div style="margin-top:8px"><button class="btn ghost" onclick="setLayer('${l.id}',false)">Hapus</button></div></div>`).join('');
-  h += userLayers.map((u, i) => `<div class="card"><h4>${u.name}</h4><p>Data Saya</p><button class="btn ghost" onclick="zoomUser(${i})">Fokus</button> <button class="btn ghost" onclick="delUser(${i});renderMeja()">Hapus</button></div>`).join('');
-  if (digits.length) h += `<div class="card"><h4>Digitasi</h4><p>${digits.length} objek</p><button class="btn ghost" onclick="openTool('digit')">Buka</button></div>`;
-  $('mejaBody').innerHTML = h || '<div class="empty">Meja Kerja kosong.<br>Tambahkan data dari Katalog.</div>';
+  const eyeOn = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
+  const eyeOff = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>';
+  const chev = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>';
+  const drag = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="9" x2="20" y2="9"/><line x1="4" y1="15" x2="20" y2="15"/></svg>';
+
+  const act = D.catalog.filter(l => state[l.id] || l.id in mejaOpen);
+  const activeOnly = D.catalog.filter(l => state[l.id]);
+  let h = activeOnly.map(l => `
+    <div class="meja-row">
+      <div class="meja-row-top">
+        <button class="meja-eye ${state[l.id] ? '' : 'off'}" onclick="setLayer('${l.id}',${!state[l.id]})" title="Tampil/Sembunyi">${state[l.id] ? eyeOn : eyeOff}</button>
+        <span class="meja-name" onclick="toggleMejaDetail('${l.id}')">${l.name}</span>
+        <button id="mc-${l.id}" class="meja-chev ${mejaOpen[l.id] ? 'open' : ''}" onclick="toggleMejaDetail('${l.id}')">${chev}</button>
+        <span class="meja-drag">${drag}</span>
+      </div>
+      <div id="md-${l.id}" class="meja-detail ${mejaOpen[l.id] ? 'on' : ''}">
+        <p style="font-size:11px;color:var(--muted);margin-bottom:6px">${l.desc}</p>
+        ${l.id === 'tanah' ? `<div class="row">Opasitas <input type="range" min="0.2" max="1" step="0.05" value="${opacity}" oninput="setOpacity(this.value)"></div>` : ''}
+        ${l.legend.map(x => `<div class="lg"><i style="background:${x[0]}"></i>${x[1]}</div>`).join('')}
+        <div style="margin-top:8px"><button class="btn ghost" onclick="setLayer('${l.id}',false)">Hapus</button></div>
+      </div>
+    </div>`).join('');
+
+  h += userLayers.map((u, i) => `
+    <div class="meja-row">
+      <div class="meja-row-top">
+        <button class="meja-eye" onclick="zoomUser(${i})">${eyeOn}</button>
+        <span class="meja-name" onclick="zoomUser(${i})">${u.name}</span>
+        <button class="btn ghost" onclick="delUser(${i});renderMeja()">Hapus</button>
+      </div>
+    </div>`).join('');
+
+  if (digits.length) {
+    h += `<div class="meja-row"><div class="meja-row-top"><span class="meja-eye">${eyeOn}</span><span class="meja-name" onclick="openTool('digit')">Digitasi (${digits.length} objek)</span><button class="btn ghost" onclick="openTool('digit')">Buka</button></div></div>`;
+  }
+  $('mejaBody').innerHTML = h || '<div class="empty">Meja Kerja kosong.<br>Tambahkan data dari Katalog Data.</div>';
 }
 
 /* ---------- Tautan: ?lat&lng&z ---------- */
@@ -356,14 +403,21 @@ function renderMeja() {
 
 /* ---------- Data bidang tanah dari shapefile (KIPP 1A, SubWP 1B, IPA, Transmisi 1) ---------- */
 const bidangLayers = {}, bidangIndex = [];
-const BCOL = { kipp: '#fdbb4b', subwp: '#fcc760', ipa: '#fdb12a', transmisi: '#f9a825' };
+const BCOL = {
+  kipp: { fill: '#fdbb4b', stroke: '#d97706' },
+  subwp: { fill: '#60a5fa', stroke: '#1d4ed8' },
+  ipa: { fill: '#34d399', stroke: '#047857' },
+  transmisi: { fill: '#c084fc', stroke: '#7e22ce' }
+};
 let selectedLayer = null, selectedLayerBaseStyle = null;
+const selectedEdgeGroup = L.layerGroup().addTo(map);
 
 function clearSelectedParcel() {
   if (selectedLayer && selectedLayerBaseStyle) {
     selectedLayer.setStyle(selectedLayerBaseStyle);
   }
   selectedLayer = null;
+  selectedEdgeGroup.clearLayers();
   $('info').classList.remove('on');
 }
 
@@ -388,9 +442,30 @@ function analyzeParcel() {
 
 function showAttr(title, p, layer, latlng) {
   if (selectedLayer && selectedLayerBaseStyle) selectedLayer.setStyle(selectedLayerBaseStyle);
+  selectedEdgeGroup.clearLayers();
   selectedLayer = layer;
   selectedLayerBaseStyle = layer.options ? { color: layer.options.color, weight: layer.options.weight, fillColor: layer.options.fillColor, fillOpacity: layer.options.fillOpacity } : null;
-  if (layer.setStyle) layer.setStyle({ color: '#ff5252', weight: 2, fillColor: '#ff7043', fillOpacity: 0.45 });
+  if (layer.setStyle) {
+    layer.setStyle({ color: '#dc2626', weight: 3.5, opacity: 1, fillColor: '#ff7043', fillOpacity: 0.45 });
+    if (layer.bringToFront) layer.bringToFront();
+  }
+  const ring = polyRing(layer);
+  if (ring && ring.length >= 2) {
+    for (let i = 0; i < ring.length; i++) {
+      const a = ring[i], b = ring[(i + 1) % ring.length], d = map.distance(a, b);
+      L.circleMarker(a, { radius: 4, color: '#dc2626', weight: 2, fillColor: '#ffffff', fillOpacity: 1, interactive: false }).addTo(selectedEdgeGroup);
+      if (d < 1.5) continue;
+      const p1 = map.latLngToLayerPoint(a), p2 = map.latLngToLayerPoint(b);
+      let deg = Math.atan2(p2.y - p1.y, p2.x - p1.x) * 180 / Math.PI;
+      if (deg > 90) deg -= 180;
+      if (deg < -90) deg += 180;
+      const txt = d >= 1000 ? (d / 1000).toFixed(2) + ' km' : d.toFixed(2) + ' m';
+      L.marker([(a.lat + b.lat) / 2, (a.lng + b.lng) / 2], {
+        icon: L.divIcon({ className: '', html: `<div class="edge-lbl" style="transform:translate(-50%,-120%) rotate(${deg.toFixed(1)}deg)">${txt}</div>`, iconSize: [0, 0], iconAnchor: [0, 0] }),
+        interactive: false
+      }).addTo(selectedEdgeGroup);
+    }
+  }
 
   curProps = p;
   curCenter = latlng || layer.getBounds().getCenter();
@@ -477,8 +552,9 @@ function polyCenter(l, r) {
 
 let allBounds = null;
 (window.BIDANG || []).forEach(b => {
+  const col = BCOL[b.id] || { fill: '#fdbb4b', stroke: '#1e9e55' };
   const lyr = L.geoJSON(b.geojson, {
-    style: { color: '#1e9e55', weight: 1.2, fillColor: BCOL[b.id] || '#fdbb4b', fillOpacity: .88, smoothFactor: 0 },
+    style: { color: col.stroke, weight: 1.4, fillColor: col.fill, fillOpacity: .78, smoothFactor: 0 },
     onEachFeature: (f, l) => {
       l.on('click', e => { if (window.toolMode) return; L.DomEvent.stopPropagation(e); showAttr(b.name, f.properties, l, e.latlng); });
       const p = f.properties, r = polyRing(l), c = polyCenter(l, r), bnd = l.getBounds();
@@ -488,7 +564,7 @@ let allBounds = null;
     }
   });
   bidangLayers[b.id] = lyr; state[b.id] = true; lyr.addTo(map);
-  D.catalog.push({ id: b.id, name: 'Bidang Tanah — ' + b.name, desc: b.desc + ' (' + b.geojson.features.length + ' bidang)', legend: [[BCOL[b.id] || '#fdbb4b', b.name + ' (garis tepi hijau)']] });
+  D.catalog.push({ id: b.id, name: 'Bidang Tanah — ' + b.name, desc: b.desc + ' (' + b.geojson.features.length + ' bidang)', legend: [[col.fill, b.name]] });
   allBounds = allBounds ? allBounds.extend(lyr.getBounds()) : L.latLngBounds(lyr.getBounds().getSouthWest(), lyr.getBounds().getNorthEast());
 });
 const _setLayer = setLayer;
@@ -569,8 +645,16 @@ updateParcelLabels();
 const _matches = matches;
 matches = function (q) {
   const r = _matches(q), ql = q.trim().toLowerCase();
-  if (ql.length >= 3 && !/^-?\d/.test(ql)) bidangIndex.filter(x => x.key.includes(ql)).slice(0, 8).forEach(x => r.push(addPlace(x.label, x.lat, x.lng, 19)));
-  return r;
+  if (ql.length >= 3 && !/^-?\d/.test(ql)) {
+    bidangIndex.filter(x => x.key.includes(ql)).slice(0, 8).forEach(x => r.push(addPlace(x.label, x.lat, x.lng, 19)));
+  }
+  const seen = new Set();
+  return r.filter(item => {
+    const k = item.name;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
 };
 if (allBounds) {
   ATLAS.unshift({ n: 'IKN — Bidang Tanah KIPP, SubWP, IPA, Transmisi', lat: allBounds.getCenter().lat, lng: allBounds.getCenter().lng, z: 14, base: 'sat', ov: false });
@@ -588,3 +672,107 @@ function setPin(ll) { if (pin) map.removeLayer(pin); pin = L.marker(ll, { icon: 
 const _goPlace = goPlace;
 goPlace = function (i) { _goPlace(i); const p = D.places[i]; if (p) setPin([p.lat, p.lng]); };
 map.on('click', e => { if (!window.toolMode) { clearSelectedParcel(); setPin(e.latlng); } });
+
+/* ---------- Modal Layers (Pengaturan Peta & Katalog Data) ---------- */
+const LM_CATS = [
+  { id: 'atlas', name: 'Atlas' },
+  { id: 'utama', name: 'Dataset Utama', hasLayers: true },
+  { id: 'igt', name: 'IGT Kebijakan Satu Peta' },
+  { id: 'turunan', name: 'Dataset Turunan' },
+  { id: 'eksternal', name: 'Dataset Eksternal' },
+  { id: 'd3', name: 'Data 3D' },
+  { id: 'rtr', name: 'Rencana Tata Ruang' }
+];
+function openLayersModal() {
+  renderLmCatalog();
+  openModal('layersModal');
+}
+function renderLmCatalog() {
+  const folderIco = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>';
+  $('lmCatalogList').innerHTML = LM_CATS.map(c => {
+    const sub = c.hasLayers ? D.catalog.map(l => `
+      <div class="item">
+        <div>${l.name}<small>${l.desc}</small></div>
+        <button class="btn ${state[l.id] ? 'ghost' : ''}" onclick="setLayer('${l.id}',${!state[l.id]});renderLmCatalog()">${state[l.id] ? 'Aktif' : 'Tambah'}</button>
+      </div>`).join('') : '<div class="hint" style="margin:4px 0">Klik untuk membuka fitur terkait.</div>';
+    return `<div class="lm-cat-item">
+      <button class="lm-cat-btn" onclick="handleLmCat('${c.id}')">
+        <span class="lm-cat-l">${folderIco}<span>${c.name}</span></span>
+        <span>›</span>
+      </button>
+      <div id="lmSub-${c.id}" class="lm-cat-sub">${sub}</div>
+    </div>`;
+  }).join('');
+}
+function handleLmCat(id) {
+  if (id === 'atlas') { closeModal('layersModal'); return openTool('atlas'); }
+  if (id === 'd3') { closeModal('layersModal'); return openTool('d3'); }
+  const el = $('lmSub-' + id);
+  if (el) el.classList.toggle('on');
+}
+
+/* ---------- Panel Pencarian (Koordinat / Bidang / Batas) ---------- */
+let curCariTab = 'koordinat';
+function switchCariTab(tab, btn) {
+  curCariTab = tab;
+  document.querySelectorAll('.cari-tab').forEach(b => b.classList.remove('on'));
+  if (btn) btn.classList.add('on');
+  $('cariRes').innerHTML = '';
+  renderCariTab();
+}
+function renderCariTab() {
+  const box = $('cariTabContent');
+  if (!box) return;
+  if (curCariTab === 'koordinat') {
+    box.innerHTML = `
+      <p class="cari-desc">Masukkan longitude dan latitude dari koordinat yang Anda cari. Klik <b>Cari Koordinat</b> untuk menemukan titik lokasi pada peta.</p>
+      <label class="cari-lbl">Longitude</label>
+      <input id="inLng" class="cari-in" placeholder="Masukkan Longitude" oninput="checkCoordReady()"/>
+      <label class="cari-lbl">Latitude</label>
+      <input id="inLat" class="cari-in" placeholder="Masukkan Latitude" oninput="checkCoordReady()"/>
+      <button id="btnCariCoord" class="cari-submit" onclick="searchCoord()">Cari Koordinat</button>
+      <button class="cari-reset" onclick="resetCoord()">Atur ulang</button>`;
+  } else if (curCariTab === 'bidang') {
+    box.innerHTML = `
+      <p class="cari-desc">Cari bidang tanah berdasarkan <b>NIS</b>, <b>Nama Pemilik</b>, atau <b>Alas Hak</b> dari data bidang yang tersedia.</p>
+      <label class="cari-lbl">NIS / Nama Pemilik</label>
+      <input id="inBidang" class="cari-in" placeholder="Contoh: 01 atau nama pemilik" oninput="searchBidangTab(this.value)"/>`;
+  } else {
+    box.innerHTML = `
+      <p class="cari-desc">Cari batas administrasi atau wilayah (Desa, Kecamatan, Kabupaten/Kota).</p>
+      <label class="cari-lbl">Nama Wilayah</label>
+      <input id="inBatas" class="cari-in" placeholder="Contoh: Pemaluan, Sepaku, IKN" oninput="panelSearch(this.value)"/>`;
+  }
+}
+function checkCoordReady() {
+  const ok = ($('inLng').value.trim() !== '' && $('inLat').value.trim() !== '');
+  $('btnCariCoord').classList.toggle('ready', ok);
+}
+function searchCoord() {
+  const lng = parseFloat($('inLng').value.replace(',', '.'));
+  const lat = parseFloat($('inLat').value.replace(',', '.'));
+  if (isNaN(lat) || isNaN(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+    return toast('Koordinat tidak valid');
+  }
+  map.flyTo([lat, lng], 18, { duration: 1.1 });
+  setPin([lat, lng]);
+}
+function resetCoord() {
+  if ($('inLng')) $('inLng').value = '';
+  if ($('inLat')) $('inLat').value = '';
+  checkCoordReady();
+}
+function searchBidangTab(v) {
+  const q = v.trim().toLowerCase();
+  if (!q) { $('cariRes').innerHTML = ''; return; }
+  const seen = new Set();
+  const r = bidangIndex.filter(x => {
+    if (!x.key.includes(q) || seen.has(x.label)) return false;
+    seen.add(x.label);
+    return true;
+  }).slice(0, 12);
+  $('cariRes').innerHTML = r.length
+    ? r.map(x => `<div class="res" onclick="map.flyTo([${x.lat},${x.lng}],19);setPin([${x.lat},${x.lng}])">${x.label}</div>`).join('')
+    : '<div class="empty">Bidang tidak ditemukan</div>';
+}
+renderCariTab();

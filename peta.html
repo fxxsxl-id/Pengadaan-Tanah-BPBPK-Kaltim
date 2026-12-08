@@ -23,7 +23,7 @@
   <button class="rail-item" data-panel="panelCari" onclick="openPanel('panelCari')">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.2" y2="16.2"/><line x1="8.5" y1="11" x2="13.5" y2="11"/><line x1="11" y1="8.5" x2="11" y2="13.5"/></svg>Pencarian
   </button>
-  <button class="rail-item" data-panel="panelKatalog" onclick="openPanel('panelKatalog')">
+  <button class="rail-item" onclick="openLayersModal()">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 3h7L19 7.5V20a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 6 20V4.5A1.5 1.5 0 0 1 7.5 3z"/><polyline points="14 3 14 8 19 8"/><rect x="9.5" y="11" width="5" height="2.5" rx="1.2"/><line x1="9.5" y1="16.5" x2="14.5" y2="16.5"/></svg>Katalog
   </button>
 </nav>
@@ -36,22 +36,13 @@
   <input id="q" placeholder="Cari Lokasi" autocomplete="off"/>
   <button class="pill-ico" onclick="doSearch()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16" y2="16"/></svg></button>
   <span class="sep"></span>
-  <button class="pill-ico" onclick="openPanel('panelKatalog')" title="Layer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="12 3 3 8 12 13 21 8"/><polyline points="3 12 12 17 21 12"/><polyline points="3 16 12 21 21 16"/></svg></button>
+  <button class="pill-ico" onclick="openLayersModal()" title="Layer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="12 3 3 8 12 13 21 8"/><polyline points="3 12 12 17 21 12"/><polyline points="3 16 12 21 21 16"/></svg></button>
 </div>
 <div id="suggest" class="suggest"></div>
 
 <!-- Top right -->
 <div class="top-right">
-  <button class="apps-btn" onclick="toggleEl('appsMenu')" title="Aplikasi">
-    <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="5" r="2"/><circle cx="12" cy="5" r="2"/><circle cx="19" cy="5" r="2"/><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/><circle cx="5" cy="19" r="2"/><circle cx="12" cy="19" r="2"/><circle cx="19" cy="19" r="2"/></svg>
-  </button>
   <button class="masuk-btn" id="masukBtn" onclick="loginToggle()">Masuk</button>
-</div>
-<div id="appsMenu" class="apps-menu">
-  <a onclick="openPanel('panelMeja');toggleEl('appsMenu')">Meja Kerja</a>
-  <a onclick="openPanel('panelKatalog');toggleEl('appsMenu')">Katalog Data</a>
-  <a onclick="toggleDark();toggleEl('appsMenu')">Mode Gelap / Terang</a>
-  <a onclick="toast('BHUMI ATR/BPN — tiruan antarmuka (data simulasi)');toggleEl('appsMenu')">Tentang</a>
 </div>
 
 <!-- Right tools -->
@@ -71,14 +62,32 @@
 <button class="a11y" title="Aksesibilitas (perbesar teks)" onclick="document.body.classList.toggle('bigtext')">
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="4.5" r="1.8" fill="currentColor"/><path d="M5 8.5l7 1.5 7-1.5M12 10v5M9 21l3-6 3 6"/></svg>
 </button>
-<button class="layers-btn" onclick="toggleEl('basemapPop')"><span>Layers</span></button>
-<div id="basemapPop" class="basemap-pop">
-  <h4>Peta Dasar</h4>
-  <div class="bm-grid">
-    <div class="bm on" onclick="setBase('light',this)"><i style="background:linear-gradient(135deg,#eee,#ccc)"></i>Peta Terang</div>
-    <div class="bm" onclick="setBase('sat',this)"><i style="background:linear-gradient(135deg,#385a34,#10201a)"></i>Citra Satelit</div>
-    <div class="bm" onclick="setBase('osm',this)"><i style="background:linear-gradient(135deg,#f2efe9,#aad3df)"></i>Peta Jalan</div>
-    <div class="bm" onclick="setBase('dark',this)"><i style="background:linear-gradient(135deg,#2a2a2a,#050505)"></i>Gelap</div>
+<button class="layers-btn" onclick="openLayersModal()"><span>Layers</span></button>
+<div id="layersModal" class="layers-modal-bg" onclick="if(event.target===this)closeModal('layersModal')">
+  <div class="layers-modal">
+    <div class="lm-head">
+      <h3>Pengaturan Peta &amp; Katalog Data</h3>
+      <button class="x-btn" onclick="closeModal('layersModal')">✕</button>
+    </div>
+    <div class="lm-body">
+      <div class="lm-sec">PETA DASAR</div>
+      <div class="lm-bm-row">
+        <div class="bm on" onclick="setBase('light',this)"><i style="background:#e6f4ea url('https://mt1.google.com/vt/lyrs=m&x=26106&y=16955&z=15') center/cover no-repeat"></i><span>OpenFreeMap</span></div>
+        <div class="bm" onclick="setBase('osm',this)"><i style="background:#f8d7b0 url('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/15/16955/26106') center/cover no-repeat"></i><span>OSM</span></div>
+        <div class="bm" onclick="setBase('sat',this)"><i style="background:#3f4f32 url('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/15/16955/26106') center/cover no-repeat"></i><span>ESRI World Imagery</span></div>
+        <div class="bm" onclick="setBase('topo',this)"><i style="background:#fbd3c5 url('https://mt1.google.com/vt/lyrs=p&x=26106&y=16955&z=15') center/cover no-repeat"></i><span>Pola Ruang</span></div>
+        <div class="bm" onclick="setBase('dark',this)"><i style="background:#2e3b2f url('https://mt1.google.com/vt/lyrs=y&x=26106&y=16955&z=15') center/cover no-repeat"></i><span>Google Satellite</span></div>
+      </div>
+      <div class="lm-slider-head"><span>Transparansi Basemap</span><b id="bmOpVal">100%</b></div>
+      <input id="bmOpRange" class="lm-range" type="range" min="10" max="100" value="100" oninput="setBasemapOpacity(this.value)"/>
+
+      <div class="lm-sec" style="margin-top:20px">KATALOG LAYER</div>
+      <button class="lm-mydata" onclick="closeModal('layersModal');openTool('data')">
+        <span class="lm-mydata-ico"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0284c7" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg></span>
+        <span>Tambahkan Data Saya</span>
+      </button>
+      <div id="lmCatalogList" class="lm-cat-list"></div>
+    </div>
   </div>
 </div>
 
@@ -88,15 +97,48 @@
 <button class="mini-i" title="Info & Koordinat" onclick="toast('Koordinat: ' + document.getElementById('coord').textContent)">i</button>
 
 <!-- Panels -->
-<aside id="panelMeja" class="panel">
-  <div class="panel-head"><h3>Meja Kerja</h3><button class="x-btn" onclick="closePanels()">✕</button></div>
-  <div class="panel-body" id="mejaBody"></div>
+<aside id="panelMeja" class="panel meja-panel">
+  <div class="cari-top">
+    <input placeholder="Cari Lokasi" oninput="$('q').value=this.value;panelSearch(this.value)" onkeydown="if(event.key==='Enter')openPanel('panelCari')"/>
+    <button class="pill-ico" onclick="openPanel('panelCari')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16" y2="16"/></svg></button>
+    <span class="sep"></span>
+    <button class="pill-ico" onclick="openLayersModal()" title="Layer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="12 3 3 8 12 13 21 8"/><polyline points="3 12 12 17 21 12"/><polyline points="3 16 12 21 21 16"/></svg></button>
+  </div>
+  <div class="meja-subhead">
+    <h3>Meja Kerja</h3>
+    <div class="meja-sub-acts">
+      <button class="info-ico" onclick="toast('Panel disematkan')" title="Sematkan"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="1.8"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg></button>
+      <button class="info-ico" onclick="openTool('bantuan')" title="Info Meja Kerja"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1a73e8" stroke-width="1.8"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+      <button class="info-ico" onclick="closePanels()" title="Tutup"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#334155" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+    </div>
+  </div>
+  <div class="panel-body meja-body" id="mejaBody"></div>
+  <div class="meja-foot">
+    <button class="meja-fbtn" onclick="openLayersModal()">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0f4c75" stroke-width="1.8"><path d="M7.5 3h7L19 7.5V20a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 6 20V4.5A1.5 1.5 0 0 1 7.5 3z"/><polyline points="14 3 14 8 19 8"/><rect x="9.5" y="11" width="5" height="2.5" rx="1.2"/><line x1="9.5" y1="16.5" x2="14.5" y2="16.5"/></svg>
+      Katalog Data
+    </button>
+    <button class="meja-fbtn danger" onclick="clearAllMejaLayers()">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="1.8"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
+      Hapus Semua Data Layer
+    </button>
+  </div>
 </aside>
-<aside id="panelCari" class="panel">
-  <div class="panel-head"><h3>Pencarian</h3><button class="x-btn" onclick="closePanels()">✕</button></div>
-  <div class="panel-body">
-    <input class="panel-search" id="q2" placeholder="Cari lokasi, wilayah..." oninput="panelSearch(this.value)"/>
-    <div id="cariRes"></div>
+<aside id="panelCari" class="panel cari-panel">
+  <div class="cari-top">
+    <input id="q2" placeholder="Cari Lokasi" oninput="panelSearch(this.value)" onkeydown="if(event.key==='Enter')panelSearch(this.value)"/>
+    <button class="pill-ico" onclick="panelSearch($('q2').value)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16" y2="16"/></svg></button>
+    <span class="sep"></span>
+    <button class="pill-ico" onclick="openLayersModal()" title="Layer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="12 3 3 8 12 13 21 8"/><polyline points="3 12 12 17 21 12"/><polyline points="3 16 12 21 21 16"/></svg></button>
+  </div>
+  <div class="panel-body cari-body">
+    <div class="cari-tabs">
+      <button class="cari-tab on" onclick="switchCariTab('koordinat',this)">Koordinat</button>
+      <button class="cari-tab" onclick="switchCariTab('bidang',this)">Bidang</button>
+      <button class="cari-tab" onclick="switchCariTab('batas',this)">Batas</button>
+    </div>
+    <div id="cariTabContent"></div>
+    <div id="cariRes" style="margin-top:10px"></div>
   </div>
 </aside>
 <aside id="panelKatalog" class="panel">

@@ -21,11 +21,17 @@ function Fmt($v){ return ([math]::Round($v,8)).ToString('0.00000000',$inv) }
 function ReadDbf($path){
   $b=[IO.File]::ReadAllBytes($path); $n=[BitConverter]::ToInt32($b,4); $hl=[BitConverter]::ToInt16($b,8); $rl=[BitConverter]::ToInt16($b,10)
   $fields=@(); $i=32
-  while($b[$i] -ne 13){ $fields+=,@(([Text.Encoding]::ASCII.GetString($b,$i,11)).Trim([char]0),[int]$b[$i+16]); $i+=32 }
+  while($b[$i] -ne 13){ $fields+=,@(([Text.Encoding]::ASCII.GetString($b,$i,11)).Trim([char]0),[int]$b[$i+16],[char]$b[$i+11]); $i+=32 }
   $rows=@()
   for($r=0;$r -lt $n;$r++){
     $o=$hl+$r*$rl+1; $h=[ordered]@{}
-    foreach($fd in $fields){ $h[$fd[0]]=([Text.Encoding]::UTF8.GetString($b,$o,$fd[1])).Trim(); $o+=$fd[1] }
+    foreach($fd in $fields){
+      $val=([Text.Encoding]::UTF8.GetString($b,$o,$fd[1])).Trim()
+      if(($fd[2] -eq 'F' -or $fd[2] -eq 'N') -and $val -match '^[+-]?\d+(\.\d+)?[eE][+-]?\d+$'){
+        try{ $num=[double]::Parse($val,$inv); $val=if([math]::Abs($num-[math]::Round($num)) -lt 1e-6){ ([long][math]::Round($num)).ToString($inv) } else { $num.ToString('0.##',$inv) } }catch{}
+      }
+      $h[$fd[0]]=$val; $o+=$fd[1]
+    }
     $rows+=,$h
   }
   return ,@($fields,$rows)

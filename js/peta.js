@@ -40,13 +40,14 @@ const LandLayer = L.GridLayer.extend({
 });
 
 const bases = {
-  light: () => L.tileLayer('https://mt{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', { subdomains: '0123', maxNativeZoom: 20, maxZoom: 22 }),
-  sat: () => L.tileLayer('https://mt{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}', { subdomains: '0123', maxNativeZoom: 20, maxZoom: 22 }),
-  osm: () => L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 18, maxZoom: 22 }),
-  dark: () => L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 16, maxZoom: 22 })
+  light: () => L.tileLayer('https://mt{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', { subdomains: '0123', maxNativeZoom: 20, maxZoom: 24 }),
+  sat: () => L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 17, maxZoom: 24 }),
+  osm: () => L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 17, maxZoom: 24 }),
+  topo: () => L.tileLayer('https://mt{s}.google.com/vt/lyrs=p&x={x}&y={y}&z={z}', { subdomains: '0123', maxNativeZoom: 19, maxZoom: 24 }),
+  dark: () => L.tileLayer('https://mt{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}', { subdomains: '0123', maxNativeZoom: 20, maxZoom: 24 })
 };
 
-map = L.map('map', { center: D.center, zoom: D.zoom, zoomControl: false, attributionControl: false, maxZoom: 22 });
+map = L.map('map', { center: D.center, zoom: D.zoom, zoomControl: false, attributionControl: false, maxZoom: 24 });
 map.createPane('labels'); map.getPane('labels').style.zIndex = 450; map.getPane('labels').style.pointerEvents = 'none';
 baseLayer = bases.light().addTo(map);
 landLayer = L.layerGroup();
@@ -70,7 +71,7 @@ parcelLayer = L.geoJSON(D.parcel, {
 map.on('mousemove', e => $('coord').textContent = e.latlng.lat.toFixed(5) + ', ' + e.latlng.lng.toFixed(5));
 map.on('zoomend moveend', updateScale);
 updateScale();
-map.on('click', () => { $('info').classList.remove('on'); $('basemapPop').classList.remove('on'); $('suggest').classList.remove('on'); });
+map.on('click', () => { $('info').classList.remove('on'); $('suggest').classList.remove('on'); });
 
 function $(id) { return document.getElementById(id); }
 function toggleEl(id) { $(id).classList.toggle('on'); }
@@ -165,16 +166,22 @@ function showCollection() {
 /* ---- Controls ---- */
 function setBase(k, el) {
   map.removeLayer(baseLayer);
+  const op = ($('bmOpRange') ? +$('bmOpRange').value : 100) / 100;
   baseLayer = bases[k]().addTo(map);
+  baseLayer.setOpacity(op);
   baseLayer.bringToBack();
   currentBase = k;
   if (typeof bidangLayers !== 'undefined') {
-    const fo = (k === 'light' || k === 'osm') ? 0.85 : 0.45;
+    const fo = (k === 'light' || k === 'osm' || k === 'topo') ? 0.82 : 0.45;
     Object.values(bidangLayers).forEach(l => l.setStyle({ fillOpacity: fo }));
   }
   if (k !== 'light' && state.tanah) setLayer('tanah', false);
   document.querySelectorAll('.bm').forEach(b => b.classList.remove('on'));
   if (el) el.classList.add('on');
+}
+function setBasemapOpacity(val) {
+  $('bmOpVal').textContent = val + '%';
+  if (baseLayer && baseLayer.setOpacity) baseLayer.setOpacity(val / 100);
 }
 function toggle3D() { const on = $('mapWrapper').classList.toggle('mode-3d'); $('btn3d').classList.toggle('on', on); }
 function resetView() { map.flyTo(D.center, D.zoom); }
