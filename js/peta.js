@@ -65,7 +65,7 @@ labelLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/R
 
 parcelLayer = L.geoJSON(D.parcel, {
   style: { color: '#e53935', weight: 2, fillColor: '#c9a227', fillOpacity: 0.8 },
-  onEachFeature: (f, l) => l.on('click', e => { if (window.toolMode) return; L.DomEvent.stopPropagation(e); showInfo(f.properties); })
+  onEachFeature: (f, l) => l.on('click', e => { if (window.toolMode || document.body.classList.contains('pdf-mode')) return; L.DomEvent.stopPropagation(e); showInfo(f.properties); })
 }).addTo(map);
 
 map.on('mousemove', e => $('coord').textContent = e.latlng.lat.toFixed(5) + ', ' + e.latlng.lng.toFixed(5));

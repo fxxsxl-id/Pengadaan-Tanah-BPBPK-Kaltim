@@ -77,6 +77,23 @@ body.dark .cari-in{border-color:var(--line)}
 .cari-submit.ready{background:#1a73e8;color:#fff}
 .cari-reset{display:block;width:100%;background:none;border:none;color:#475569;font-size:13px;font-weight:500;cursor:pointer;margin-top:16px;text-align:center}
 body.dark .cari-reset{color:var(--muted)}
+.sr-count{padding:6px 12px;font-size:10.5px;font-weight:600;color:var(--muted);background:var(--hover);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:2}
+.sr-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 12px;border-bottom:1px solid var(--line);border-left:3.5px solid transparent;cursor:pointer;font-size:12px}
+.sr-row:last-child{border-bottom:none}
+.sr-row:hover{background:var(--hover)}
+.sr-txt{min-width:0;flex:1;line-height:1.35}
+.sr-txt b{display:block;color:var(--text);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sr-txt small{display:block;color:var(--muted);font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sr-badge{font-size:10px;font-weight:700;padding:2px 7px;border-radius:999px;white-space:nowrap;flex-shrink:0}
+.sr-kipp{border-left-color:#f59e0b}.sr-kipp .sr-badge{background:#fef3c7;color:#b45309}
+.sr-subwp{border-left-color:#3b82f6}.sr-subwp .sr-badge{background:#dbeafe;color:#1d4ed8}
+.sr-ipa{border-left-color:#10b981}.sr-ipa .sr-badge{background:#d1fae5;color:#047857}
+.sr-transmisi{border-left-color:#a855f7}.sr-transmisi .sr-badge{background:#f3e8ff;color:#7e22ce}
+.sr-patok_kipp{border-left-color:#ef4444}.sr-patok_kipp .sr-badge{background:#fee2e2;color:#b91c1c}
+.sr-patok_subwp{border-left-color:#0284c7}.sr-patok_subwp .sr-badge{background:#e0f2fe;color:#0369a1}
+.sr-plang_bmn{border-left-color:#00d4aa}.sr-plang_bmn .sr-badge{background:#ccfbf1;color:#0f766e}
+.plang-sq{width:10px;height:10px;box-sizing:border-box;box-shadow:0 1px 2px rgba(0,0,0,.35);transform:translate(-50%,-50%)}
+.sr-place .sr-badge{background:#f1f5f9;color:#475569}
 
 /* Panel Meja Kerja (Persis BHUMI) */
 .meja-panel{width:360px!important;max-width:calc(100vw - 52px)}
@@ -84,18 +101,51 @@ body.dark .cari-reset{color:var(--muted)}
 body.dark .meja-subhead{border-color:var(--line)}
 .meja-subhead h3{font-size:14.5px;font-weight:700;color:var(--text)}
 .meja-sub-acts{display:flex;align-items:center;gap:8px}
-.meja-body{padding:8px 18px!important}
-.meja-row{border-bottom:1px solid #f1f5f9;padding:13px 4px}
+.meja-body{padding:8px 16px!important}
+.meja-body::-webkit-scrollbar{width:4px}
+.meja-body::-webkit-scrollbar-thumb{background:#00b4d8;border-radius:4px}
+.meja-row{border-bottom:1px solid #f1f5f9;padding:10px 2px}
 body.dark .meja-row{border-color:var(--line)}
-.meja-row-top{display:flex;align-items:center;gap:12px}
-.meja-eye{background:none;border:none;cursor:pointer;display:flex;padding:2px;color:#1a73e8;flex-shrink:0}
+.meja-row-top{display:flex;align-items:center;gap:10px}
+.meja-eye{background:none;border:none;cursor:pointer;display:flex;padding:4px;color:#1a73e8;flex-shrink:0;border-radius:6px}
+.meja-eye:hover{background:var(--hover)}
 .meja-eye.off{color:#94a3b8}
-.meja-name{flex:1;font-size:13.5px;color:var(--text);font-weight:400;cursor:pointer}
-.meja-chev{background:none;border:none;color:#475569;cursor:pointer;display:flex;padding:4px;transition:transform .2s}
-.meja-chev.open{transform:rotate(180deg)}
-.meja-drag{color:#cbd5e1;display:flex;padding-left:4px;cursor:grab}
-.meja-detail{display:none;padding:10px 4px 4px 30px}
+.meja-pill{flex:1;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px 6px 10px;border-radius:10px;cursor:pointer;transition:background .15s;min-width:0}
+.meja-pill.open{background:#f3f4f6}
+body.dark .meja-pill.open{background:var(--hover)}
+.meja-name{font-size:13.5px;color:var(--text);font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.meja-chev{width:24px;height:24px;border-radius:50%;background:transparent;border:none;color:#475569;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;transition:transform .2s,background .15s}
+.meja-pill.open .meja-chev{background:#e5e7eb;transform:rotate(180deg)}
+body.dark .meja-pill.open .meja-chev{background:#374151;color:var(--text)}
+.meja-drag{color:#cbd5e1;display:flex;padding-left:2px;cursor:grab;flex-shrink:0}
+.meja-detail{display:none;padding:10px 4px 6px 26px}
 .meja-detail.on{display:block}
+.meja-acts{display:flex;align-items:flex-start;justify-content:space-between;gap:4px;margin-bottom:12px}
+.meja-act{display:flex;flex-direction:column;align-items:center;gap:4px;background:none;border:none;cursor:pointer;color:#475569;font-size:10px;width:44px;padding:0}
+body.dark .meja-act{color:var(--muted)}
+.meja-act-ico{width:32px;height:32px;border-radius:50%;border:1px solid #e2e8f0;background:var(--panel);display:flex;align-items:center;justify-content:center;color:#1e293b;transition:all .15s}
+body.dark .meja-act-ico{border-color:var(--line);color:var(--text)}
+.meja-act:hover .meja-act-ico,.meja-act.on .meja-act-ico{border-color:#1a73e8;color:#1a73e8;background:#eff6ff}
+body.dark .meja-act.on .meja-act-ico{background:rgba(26,115,232,.2);color:#93c5fd}
+.meja-act span{max-width:44px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.meja-subpanel{background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:10px 12px;margin-bottom:10px;font-size:11.5px}
+body.dark .meja-subpanel{background:var(--hover);border-color:var(--line)}
+.sym-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:7px}
+.sym-row:last-child{margin-bottom:0}
+.sym-row label{color:#475569;font-size:11.5px}
+body.dark .sym-row label{color:var(--muted)}
+.sym-row input[type=color]{width:34px;height:24px;border:1px solid #cbd5e1;border-radius:4px;padding:1px;background:#fff;cursor:pointer}
+.sym-row input[type=range]{flex:1;max-width:130px;accent-color:#1a73e8}
+.meja-legend{display:flex;flex-direction:column;gap:7px;padding-left:6px}
+.meja-lg-row{display:flex;align-items:center;gap:10px;font-size:12.5px;color:#334155}
+body.dark .meja-lg-row{color:var(--text)}
+.meja-lg-box{width:16px;height:16px;border-radius:2px;flex-shrink:0;box-sizing:border-box}
+.meja-lbl-row{display:flex;align-items:center;justify-content:space-between;margin-top:10px;padding-top:8px;border-top:1px dashed #e2e8f0;font-size:12px;color:#334155;cursor:pointer}
+body.dark .meja-lbl-row{border-color:var(--line);color:var(--text)}
+.meja-sw{width:34px;height:18px;border-radius:9px;background:#cbd5e1;position:relative;transition:background .2s;flex-shrink:0}
+.meja-sw span{position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:transform .2s}
+.meja-sw.on{background:#1a73e8}
+.meja-sw.on span{transform:translateX(16px)}
 .meja-foot{padding:12px 18px 14px;border-top:1px solid #f1f5f9;display:flex;flex-direction:column;gap:8px;flex-shrink:0;background:var(--panel)}
 body.dark .meja-foot{border-color:var(--line)}
 .meja-fbtn{width:100%;height:38px;background:var(--panel);border:1px solid #e2e8f0;border-radius:8px;font-size:13px;font-weight:600;color:#334155;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px}
@@ -103,3 +153,151 @@ body.dark .meja-fbtn{border-color:var(--line);color:var(--text)}
 .meja-fbtn:hover{background:var(--hover)}
 .meja-fbtn.danger{border-color:#fee2e2}
 body.dark .meja-fbtn.danger{border-color:rgba(239,68,68,.35)}
+
+/* ===== Export PDF / Layout Kartografi (Template PU / IKN) ===== */
+.pdf-overlay{position:fixed;inset:0;z-index:2500;background:#1e293b;display:none;flex-direction:column;align-items:center;overflow:auto;padding:56px 20px 24px}
+.pdf-overlay.on{display:flex}
+.pdf-topbar{position:fixed;top:0;left:0;right:0;height:48px;background:#0f172a;color:#f8fafc;display:flex;align-items:center;justify-content:space-between;padding:0 18px;font-size:12px;z-index:2600;box-shadow:0 2px 10px rgba(0,0,0,.3);gap:10px}
+.pdf-top-sel{background:#1e293b;color:#f8fafc;border:1px solid #334155;border-radius:14px;padding:5px 10px;font-size:11.5px;outline:none}
+.pdf-sheet{background:#fff;color:#000;box-shadow:0 16px 48px rgba(0,0,0,.5);padding:8px;flex-shrink:0;transform-origin:top center;transition:transform .2s ease}
+.pdf-sheet.a4-land{width:282mm;height:195mm}
+.pdf-sheet.a4-port{width:195mm;height:282mm}
+.pdf-sheet.a3-land{width:404mm;height:282mm}
+.pdf-layout{width:100%;height:100%;display:flex;gap:8px}
+.pdf-sheet.a4-port .pdf-layout{flex-direction:column}
+
+/* Kolom kiri: double border simetris di keempat sisi + margin koordinat TM-3 */
+.pdf-left-outer{flex:1;position:relative;border:1.5px solid #000;background:#fff;padding:16px;display:flex}
+.pdf-ticks-top{position:absolute;top:0;left:16px;right:16px;height:16px;pointer-events:none}
+.pdf-ticks-left{position:absolute;top:16px;bottom:16px;left:0;width:16px;pointer-events:none}
+.pdf-tk-t{position:absolute;top:50%;transform:translate(-50%,-50%);font-size:7.5px;color:#000;white-space:nowrap;line-height:1}
+.pdf-tk-l{position:absolute;left:50%;transform:translate(-50%,-50%) rotate(-90deg);font-size:7.5px;color:#000;white-space:nowrap;line-height:1}
+.pdf-map-slot{flex:1;position:relative;border:1.5px solid #000;overflow:hidden;background:#e2e8f0}
+.pdf-grid-overlay{position:absolute;inset:0;z-index:500;pointer-events:none;overflow:hidden}
+.pdf-grid-v{position:absolute;top:0;bottom:0;width:1px;background:rgba(0,0,0,.18)}
+.pdf-grid-h{position:absolute;left:0;right:0;height:1px;background:rgba(0,0,0,.18)}
+
+/* Kolom kanan: 7 kotak kartografi PU */
+.pdf-side{width:24.5%;min-width:225px;border:1.5px solid #000;display:flex;flex-direction:column;background:#fff}
+.pdf-box{border-bottom:1.2px solid #000;padding:6px 8px}
+.pdf-box:last-child{border-bottom:none}
+
+/* Layout khusus A4 Portrait: Grid 3 kolom proporsional & rapat */
+.pdf-sheet.a4-port .pdf-side{
+  width:100%;min-width:0;height:auto;flex-shrink:0;
+  display:grid;grid-template-columns:1.35fr 0.9fr 1.15fr;grid-template-rows:auto auto auto auto;
+}
+.pdf-sheet.a4-port .pdf-box{min-width:0;padding:5px 8px;border-bottom:1.2px solid #000;border-right:1.2px solid #000}
+.pdf-sheet.a4-port .pdf-inst-box{grid-column:1;grid-row:1;padding:6px 8px;gap:8px}
+.pdf-sheet.a4-port .pdf-logo-wrap{width:34px;height:34px}
+.pdf-sheet.a4-port .pdf-i1{font-size:10px;font-weight:800}
+.pdf-sheet.a4-port .pdf-i2{font-size:8.5px;font-weight:800}
+.pdf-sheet.a4-port .pdf-i3{font-size:6.2px;font-weight:700}
+.pdf-sheet.a4-port .pdf-title-box{grid-column:1;grid-row:2;display:flex;flex-direction:column;justify-content:center;padding:5px 8px}
+.pdf-sheet.a4-port .pdf-title,.pdf-sheet.a4-port .pdf-sub{font-size:9px;font-weight:800;line-height:1.15}
+.pdf-sheet.a4-port .pdf-north-box{grid-column:1;grid-row:3;padding:5px 8px;gap:12px}
+.pdf-sheet.a4-port .pdf-north svg{width:22px;height:30px}
+.pdf-sheet.a4-port .pdf-proj-box{grid-column:1;grid-row:4;border-bottom:none;display:flex;align-items:center}
+.pdf-sheet.a4-port .pdf-proj-tbl{font-size:7.6px;line-height:1.38}
+.pdf-sheet.a4-port .pdf-proj-tbl td:first-child{width:33%}
+.pdf-sheet.a4-port .pdf-legend-box{grid-column:2;grid-row:1 / span 4;border-bottom:none;padding:6px 9px}
+.pdf-sheet.a4-port .pdf-legend-list{gap:5px;font-size:9px}
+.pdf-sheet.a4-port .pdf-inset-box{grid-column:3;grid-row:1 / span 3;border-right:none;padding:6px 8px}
+.pdf-sheet.a4-port .pdf-inset-frame{height:112px}
+.pdf-sheet.a4-port .pdf-meta-box{grid-column:3;grid-row:4;border-right:none;border-bottom:none;min-height:0;padding:5px 8px}
+.pdf-sheet.a4-port .pdf-meta-txt{font-size:7.5px;line-height:1.4}
+.pdf-ed{outline:none;border-radius:3px;transition:background .15s}
+.pdf-ed:hover{background:rgba(26,115,232,.08)}
+.pdf-ed:focus{background:rgba(26,115,232,.14);box-shadow:0 0 0 1px #1a73e8}
+.pdf-ed:empty:before{content:attr(data-placeholder);color:#94a3b8;font-style:italic}
+
+.pdf-inst-box{display:flex;align-items:center;gap:7px;padding:7px 8px}
+.pdf-logo-wrap{width:38px;height:38px;flex-shrink:0;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.pdf-inst-txts{flex:1;text-align:center;line-height:1.08}
+.pdf-i1{font-size:10px;font-weight:800;color:#000}
+.pdf-i2{font-size:8.5px;font-weight:800;color:#000;margin-top:0}
+.pdf-i3{font-size:6px;font-weight:700;color:#000;margin-top:1px;line-height:1.12}
+.pdf-sheet.a3-land .pdf-i1{font-size:13.5px}
+.pdf-sheet.a3-land .pdf-i2{font-size:11.5px}
+.pdf-sheet.a3-land .pdf-i3{font-size:8.2px}
+
+.pdf-title-box{text-align:center;padding:5px 8px}
+.pdf-title,.pdf-sub{font-size:9px;font-weight:800;color:#000;line-height:1.15;letter-spacing:.1px}
+.pdf-sub{margin-top:1px}
+.pdf-sheet.a3-land .pdf-title,.pdf-sheet.a3-land .pdf-sub{font-size:12px}
+
+.pdf-north-box{display:flex;align-items:center;justify-content:center;gap:14px;padding:6px 8px}
+.pdf-scale-info{display:flex;flex-direction:column;align-items:center}
+.pdf-scale-num{font-size:8.5px;font-weight:700;margin-bottom:4px}
+.pdf-sbar-wrap{display:flex;align-items:center;gap:4px}
+.pdf-sbar{display:flex;width:96px;height:5px;border:1px solid #000}
+.pdf-sbar span{flex:1;display:block}
+.pdf-sbar .b{background:#000}
+.pdf-sbar .w{background:#fff}
+.pdf-sbar-unit{font-size:6.5px;color:#000}
+.pdf-sbar-nums{display:flex;justify-content:space-between;width:96px;font-size:6.5px;margin-top:2px;margin-right:26px}
+
+.pdf-proj-box{padding:5px 8px}
+.pdf-proj-tbl{width:100%;font-size:7px;border-collapse:collapse;line-height:1.38}
+.pdf-proj-tbl td:first-child{width:38%;color:#000}
+
+.pdf-inset-box{padding:6px 8px}
+.pdf-box-ttl{font-size:8px;font-weight:800;color:#000;margin-bottom:4px}
+.pdf-inset-frame{width:100%;height:110px;border:1px solid #000;position:relative;overflow:hidden;background:#cbd5e1}
+.pdf-inset-map{width:100%;height:100%}
+.pdf-inset-leg{display:flex;align-items:center;gap:6px;margin-top:4px;font-size:7.5px}
+.pdf-inset-rect{width:14px;height:9px;border:1.5px solid #1d4ed8;display:inline-block;flex-shrink:0}
+
+.pdf-legend-box{flex:1;overflow:hidden;display:flex;flex-direction:column}
+.pdf-legend-list{display:flex;flex-direction:column;gap:4px;font-size:8.5px}
+.pdf-lg-item{display:flex;align-items:center;gap:7px}
+.pdf-lg-item i{width:14px;height:12px;border-radius:1px;display:block;flex-shrink:0}
+.pdf-ket-note{font-size:7.5px;color:#1e293b;margin-top:6px;line-height:1.4;min-height:14px}
+
+.pdf-meta-box{min-height:46px}
+.pdf-meta-txt{font-size:7.2px;color:#000;line-height:1.45}
+
+body.pdf-mode #mapWrapper{position:absolute!important;inset:0!important;z-index:1!important}
+body.pdf-mode .rail,body.pdf-mode .search-pill,body.pdf-mode .top-right,body.pdf-mode .tools,body.pdf-mode .a11y,body.pdf-mode .layers-btn,body.pdf-mode .scale-box,body.pdf-mode .mini-i,body.pdf-mode .panel,body.pdf-mode .info,body.pdf-mode .toolbar{display:none!important}
+body.pdf-mode #panelMeja.on{display:flex!important;left:0!important;top:48px!important;z-index:2650!important;box-shadow:4px 0 24px rgba(0,0,0,.35)!important}
+body.pdf-mode #panelMeja .cari-top{display:none}
+@media (min-width: 769px) {
+  body.pdf-meja-open .pdf-overlay{padding-left:376px}
+}
+
+/* ===== Mobile Responsive (Panel, Meja Kerja, Pencarian, PDF Preview) ===== */
+@media (max-width: 768px) {
+  .pdf-overlay{align-items:flex-start;padding:86px 10px 20px}
+  .pdf-topbar{height:auto;min-height:44px;padding:6px 10px;flex-wrap:wrap;justify-content:space-between;gap:6px}
+  .pdf-top-hint{display:none}
+  .pdf-topbar > div{display:flex;gap:5px;align-items:center;flex-wrap:wrap}
+  .pdf-topbar .btn{padding:5px 9px;font-size:11px;white-space:nowrap}
+  .pdf-top-sel{padding:4px 7px;font-size:11px}
+  body.pdf-mode #panelMeja.on{top:auto!important;bottom:0!important;left:0!important;right:0!important;width:100vw!important;max-width:100vw!important;height:44vh!important;border-radius:16px 16px 0 0!important;box-shadow:0 -6px 24px rgba(0,0,0,.38)!important}
+  body.pdf-meja-open .pdf-overlay{padding-bottom:calc(44vh + 14px)}
+}
+@media (max-width: 640px) {
+  .bhumi-drawer{width:min(305px,86vw)!important}
+  body.no-rail .panel,body.no-rail .meja-panel,body.no-rail .cari-panel{left:0!important;width:100vw!important;max-width:100vw!important}
+  .meja-detail{padding:10px 2px 6px 10px}
+  .meja-acts{flex-wrap:wrap;justify-content:flex-start;gap:8px}
+  .meja-act{width:46px}
+  .meja-foot{padding:7px 12px 9px;gap:6px;flex-direction:row}
+  .meja-fbtn{height:30px;font-size:10.5px;gap:5px;padding:0 10px;border-radius:6px;white-space:nowrap}
+  .meja-fbtn:first-child{width:auto;flex:0 0 auto}
+  .meja-fbtn:last-child{flex:1}
+  .meja-fbtn svg{width:13px;height:13px;flex-shrink:0}
+  .cari-body{padding:14px 16px!important}
+  .cari-tabs{gap:6px}
+  .toolbar{top:54px;padding:5px 10px;gap:6px;font-size:11px;flex-wrap:wrap;justify-content:center}
+  .pdf-topbar .btn{padding:6px 10px;font-size:11px}
+  .pdf-top-sel{font-size:11px;padding:5px 6px}
+}
+@media print{
+  html,body{width:auto!important;height:auto!important;overflow:visible!important;background:#fff!important}
+  .no-print,#panelMeja{display:none!important}
+  .pdf-overlay{position:static!important;padding:0!important;background:#fff!important;overflow:visible!important;display:block!important}
+  .pdf-sheet{box-shadow:none!important;padding:0!important;margin:0 auto!important;width:100%!important;height:100vh!important;transform:none!important}
+  .pdf-ed:empty:before{content:''!important}
+  *{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
+}
