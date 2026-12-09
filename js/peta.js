@@ -39,29 +39,34 @@ const LandLayer = L.GridLayer.extend({
   }
 });
 
+const tileOpts = { updateWhenIdle: true, updateWhenZooming: false, keepBuffer: 2 };
 const bases = {
-  light: () => L.tileLayer('https://mt{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', { subdomains: '0123', maxNativeZoom: 20, maxZoom: 24 }),
-  sat: () => L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 17, maxZoom: 24 }),
-  osm: () => L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 17, maxZoom: 24 }),
-  topo: () => L.tileLayer('https://mt{s}.google.com/vt/lyrs=p&x={x}&y={y}&z={z}', { subdomains: '0123', maxNativeZoom: 19, maxZoom: 24 }),
-  dark: () => L.tileLayer('https://mt{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}', { subdomains: '0123', maxNativeZoom: 20, maxZoom: 24 })
+  light: () => L.tileLayer('https://mt{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', { ...tileOpts, subdomains: '0123', maxNativeZoom: 20, maxZoom: 24 }),
+  sat: () => L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { ...tileOpts, maxNativeZoom: 17, maxZoom: 24 }),
+  osm: () => L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', { ...tileOpts, maxNativeZoom: 17, maxZoom: 24 }),
+  topo: () => L.tileLayer('https://mt{s}.google.com/vt/lyrs=p&x={x}&y={y}&z={z}', { ...tileOpts, subdomains: '0123', maxNativeZoom: 19, maxZoom: 24 }),
+  dark: () => L.tileLayer('https://mt{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}', { ...tileOpts, subdomains: '0123', maxNativeZoom: 20, maxZoom: 24 })
 };
 
-map = L.map('map', { center: D.center, zoom: D.zoom, zoomControl: false, attributionControl: false, maxZoom: 24 });
+map = L.map('map', {
+  center: D.center, zoom: D.zoom, zoomControl: false, attributionControl: false, maxZoom: 24,
+  preferCanvas: true, bounceAtZoomLimits: false, inertiaDeceleration: 3000
+});
+const canvasRenderer = L.canvas({ padding: 0.35 });
 map.createPane('labels'); map.getPane('labels').style.zIndex = 450; map.getPane('labels').style.pointerEvents = 'none';
 baseLayer = bases.light().addTo(map);
 landLayer = L.layerGroup();
 const GridLayer = L.GridLayer.extend({
   createTile() {
-    const c = document.createElement('canvas'); c.width = c.height = 512;
-    const ctx = c.getContext('2d');
-    ctx.strokeStyle = 'rgba(25, 118, 210, 0.55)'; ctx.lineWidth = 1;
-    ctx.strokeRect(0, 0, 512, 512);
-    return c;
+    const d = document.createElement('div');
+    d.style.borderRight = '1px solid rgba(25, 118, 210, 0.45)';
+    d.style.borderBottom = '1px solid rgba(25, 118, 210, 0.45)';
+    d.style.boxSizing = 'border-box';
+    return d;
   }
 });
-new GridLayer({ tileSize: 512, zIndex: 420 }).addTo(map);
-labelLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { pane: 'labels', maxNativeZoom: 18, maxZoom: 22 });
+new GridLayer({ tileSize: 512, zIndex: 420, className: 'base-blue-grid', updateWhenIdle: true, updateWhenZooming: false }).addTo(map);
+labelLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { ...tileOpts, pane: 'labels', maxNativeZoom: 18, maxZoom: 22 });
 
 parcelLayer = L.geoJSON(D.parcel, {
   style: { color: '#e53935', weight: 2, fillColor: '#c9a227', fillOpacity: 0.8 },

@@ -748,15 +748,27 @@ function polyCenter(l, r) {
   return b.getCenter();
 }
 
+const SquareMarker = L.CircleMarker.extend({
+  _updatePath() {
+    const r = this._renderer;
+    if (!r || !r._ctx || !r._bounds || !r._bounds.intersects(this._pxBounds)) return;
+    const p = this._point, s = this._radius;
+    r._ctx.beginPath();
+    r._ctx.rect(p.x - s, p.y - s, s * 2, s * 2);
+    r._fillStroke(r._ctx, this);
+  }
+});
+
 let allBounds = null;
 (window.BIDANG || []).forEach(b => {
   const isPt = b.gtype === 'Point';
   const col = BCOL[b.id] || { fill: '#fdbb4b', stroke: '#1e9e55' };
   const lyr = L.geoJSON(b.geojson, {
-    style: { color: col.stroke, weight: 1.4, fillColor: col.fill, fillOpacity: .78, smoothFactor: 0 },
+    renderer: canvasRenderer,
+    style: { color: col.stroke, weight: 1.4, fillColor: col.fill, fillOpacity: .78, smoothFactor: 1.2 },
     pointToLayer: isPt ? (f, ll) => (b.id === 'plang_bmn'
-      ? L.marker(ll, { icon: makePlangIcon(col.fill, col.stroke, 1.5, 1) })
-      : L.circleMarker(ll, { radius: 4, color: col.stroke, weight: 1.5, fillColor: col.fill, fillOpacity: 0.95 })
+      ? new SquareMarker(ll, { renderer: canvasRenderer, radius: 5, color: col.stroke, weight: 1.5, fillColor: col.fill, fillOpacity: 1 })
+      : L.circleMarker(ll, { renderer: canvasRenderer, radius: 4, color: col.stroke, weight: 1.5, fillColor: col.fill, fillOpacity: 0.95 })
     ) : undefined,
     onEachFeature: (f, l) => {
       l.on('click', e => { if (window.toolMode || document.body.classList.contains('pdf-mode')) return; L.DomEvent.stopPropagation(e); showAttr(b.name, f.properties, l, e.latlng); });
@@ -834,7 +846,7 @@ function updateParcelLabels() {
   const placed = [];
 
   bidangIndex.forEach(x => {
-    if (!state[x.id] || layerLabelsOn[x.id] === false || (!x.nis && !x.owner)) return;
+    if (x.isPoint || !state[x.id] || layerLabelsOn[x.id] === false || (!x.nis && !x.owner)) return;
     if (!vb.intersects(x.bounds)) return;
 
     const span = interiorSpan(x.lat, x.lng, x.ring);
@@ -866,7 +878,12 @@ function updateParcelLabels() {
     }).addTo(parcelLabelGroup);
   });
 }
-map.on('zoomend moveend', () => { updateParcelLabels(); updateSelectedEdges(); });
+let lblTimer = 0;
+function scheduleLabelUpdate() {
+  clearTimeout(lblTimer);
+  lblTimer = setTimeout(() => { updateParcelLabels(); updateSelectedEdges(); }, 70);
+}
+map.on('zoomend moveend', scheduleLabelUpdate);
 updateParcelLabels();
 const LAYER_NAMES = { kipp: 'KIPP 1A', subwp: 'SubWP 1B', ipa: 'IPA', transmisi: 'Transmisi 1', patok_kipp: 'Patok KIPP 1A', patok_subwp: 'Patok SubWP 1B', plang_bmn: 'Plang BMN' };
 const _matches = matches;
@@ -1278,6 +1295,41 @@ function syncPdfInsetLayers() {
   if (pdfInsetRect) pdfInsetRect.bringToFront();
 }
 
+let pdfWheelLock = 0, pdfSnapping = false;
+function getPdfScaleDenom() {
+  const c = map.getCenter();
+  const mpp = 156543.03392 * Math.cos(c.lat * Math.PI / 180) / Math.pow(2, map.getZoom());
+  return mpp / 0.000264583;
+}
+function setPdfScaleDenom(targetScale) {
+  const s = Math.max(1000, Math.min(100000, Math.round(targetScale / 1000) * 1000));
+  const c = map.getCenter();
+  const z = Math.log2((156543.03392 * Math.cos(c.lat * Math.PI / 180)) / (s * 0.000264583));
+  pdfSnapping = true;
+  map.setZoom(Math.max(1, Math.min(24, z)), { animate: false });
+  pdfSnapping = false;
+  updatePdfLiveInfo();
+}
+function stepPdfScale(deltaScale) {
+  if (!document.body.classList.contains('pdf-mode')) return;
+  const cur = Math.max(1000, Math.round(getPdfScaleDenom() / 1000) * 1000);
+  setPdfScaleDenom(cur + deltaScale);
+}
+function onPdfSlotWheel(e) {
+  if (!document.body.classList.contains('pdf-mode')) return;
+  e.preventDefault();
+  const now = Date.now();
+  if (now - pdfWheelLock < 110) return;
+  pdfWheelLock = now;
+  stepPdfScale(e.deltaY > 0 ? 1000 : -1000);
+}
+function onPdfSlotDblClick(e) {
+  if (!document.body.classList.contains('pdf-mode')) return;
+  if (e.target.closest('.pdf-zoom-ctl')) return;
+  e.preventDefault();
+  stepPdfScale(-1000);
+}
+
 function openPdfPreview() {
   if ($('pdfInst1In')) $('pdfInst1').textContent = $('pdfInst1In').value.trim();
   if ($('pdfInst2In')) $('pdfInst2').textContent = $('pdfInst2In').value.trim();
@@ -1294,7 +1346,17 @@ function openPdfPreview() {
   renderMeja();
   $('panelMeja').classList.add('on');
   $('pdfOverlay').classList.add('on');
-  $('pdfMapSlot').appendChild($('mapWrapper'));
+  const slot = $('pdfMapSlot');
+  slot.appendChild($('mapWrapper'));
+
+  // Aktifkan zoom per skala 1.000 pada peta pratinjau PDF
+  map.options.zoomSnap = 0;
+  map.scrollWheelZoom.disable();
+  map.doubleClickZoom.disable();
+  slot.removeEventListener('wheel', onPdfSlotWheel);
+  slot.removeEventListener('dblclick', onPdfSlotDblClick);
+  slot.addEventListener('wheel', onPdfSlotWheel, { passive: false });
+  slot.addEventListener('dblclick', onPdfSlotDblClick);
 
   // Init Inset Map sekali saja
   if (!pdfInsetMap) {
@@ -1305,28 +1367,60 @@ function openPdfPreview() {
 
   changePdfPaper(paper);
   setTimeout(() => {
+    setPdfScaleDenom(Math.max(1000, Math.round(getPdfScaleDenom() / 1000) * 1000));
     updateParcelLabels();
     updateSelectedEdges();
   }, 120);
 }
 
 function triggerPdfPrint() {
+  const wasMeja = document.body.classList.contains('pdf-meja-open');
+  if (wasMeja) {
+    document.body.classList.remove('pdf-meja-open');
+    $('panelMeja').classList.remove('on');
+  }
   map.invalidateSize();
   if (pdfInsetMap) pdfInsetMap.invalidateSize();
   updatePdfLiveInfo();
+  const restore = () => {
+    window.removeEventListener('afterprint', restore);
+    if (wasMeja && document.body.classList.contains('pdf-mode')) {
+      document.body.classList.add('pdf-meja-open');
+      $('panelMeja').classList.add('on');
+      fitPdfSheet();
+    }
+  };
+  window.addEventListener('afterprint', restore);
   setTimeout(() => window.print(), 150);
 }
 
 function exitPdfPreview() {
+  const slot = $('pdfMapSlot');
+  if (slot) {
+    slot.removeEventListener('wheel', onPdfSlotWheel);
+    slot.removeEventListener('dblclick', onPdfSlotDblClick);
+  }
+  map.options.zoomSnap = 1;
+  map.scrollWheelZoom.enable();
+  map.doubleClickZoom.enable();
   document.body.classList.remove('pdf-mode', 'pdf-meja-open');
   $('panelMeja').classList.remove('on');
   $('pdfOverlay').classList.remove('on');
   document.body.prepend($('mapWrapper'));
   setTimeout(() => {
     map.invalidateSize();
+    map.setZoom(Math.round(map.getZoom()), { animate: false });
     updateParcelLabels();
     updateSelectedEdges();
   }, 80);
 }
 
-map.on('zoomend moveend', updatePdfLiveInfo);
+map.on('zoomend', () => {
+  if (document.body.classList.contains('pdf-mode') && !pdfSnapping) {
+    const cur = getPdfScaleDenom();
+    const snapped = Math.max(1000, Math.round(cur / 1000) * 1000);
+    if (Math.abs(cur - snapped) > 20) { setPdfScaleDenom(snapped); return; }
+  }
+  updatePdfLiveInfo();
+});
+map.on('moveend', updatePdfLiveInfo);

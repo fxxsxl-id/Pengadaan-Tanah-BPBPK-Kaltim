@@ -151,9 +151,12 @@
 
 <aside id="panelMenu" class="panel bhumi-drawer">
   <div class="bhumi-drawer-head">
-    <div class="bhumi-wordmark">
-      <span class="bhumi-w-main">BHUMI</span>
-      <span class="bhumi-w-sub">ATR/BPN</span>
+    <div class="pu-brand">
+      <img src="img/logo-pu.jpg" alt="Logo PU" class="pu-brand-logo"/>
+      <div class="pu-brand-txt">
+        <span class="pu-brand-main">KEMENTERIAN PU</span>
+        <span class="pu-brand-sub">BPBPK Kalimantan Timur</span>
+      </div>
     </div>
     <button class="x-btn" onclick="closePanels()" aria-label="Tutup">✕</button>
   </div>
@@ -241,6 +244,10 @@
         <div id="pdfLeftTicks" class="pdf-ticks-left"></div>
         <div id="pdfMapSlot" class="pdf-map-slot">
           <div id="pdfGridOverlay" class="pdf-grid-overlay"></div>
+          <div class="pdf-zoom-ctl no-print" title="Zoom per skala 1.000">
+            <button type="button" onclick="stepPdfScale(-1000)" aria-label="Perbesar (+1000)">+</button>
+            <button type="button" onclick="stepPdfScale(1000)" aria-label="Perkecil (-1000)">−</button>
+          </div>
         </div>
       </div>
 

@@ -2,9 +2,13 @@
 .bhumi-drawer{left:0!important;width:305px!important;z-index:1200!important;padding-top:0!important;box-shadow:4px 0 24px rgba(0,0,0,.16)!important}
 .bhumi-drawer-head{display:flex;align-items:center;justify-content:space-between;padding:16px 20px;border-bottom:1px solid #f1f5f9}
 body.dark .bhumi-drawer-head{border-color:var(--line)}
-.bhumi-wordmark{display:inline-flex;flex-direction:column;line-height:1}
-.bhumi-w-main{font-size:22px;font-weight:800;letter-spacing:.5px;color:#00d2ff}
-.bhumi-w-sub{font-size:6.5px;font-weight:700;color:#00b4d8;align-self:flex-end;margin-top:1px;letter-spacing:.4px}
+.pu-brand{display:inline-flex;align-items:center;gap:10px}
+.pu-brand-logo{width:34px;height:34px;border-radius:6px;object-fit:cover;flex-shrink:0;box-shadow:0 1px 4px rgba(0,0,0,.15)}
+.pu-brand-txt{display:flex;flex-direction:column;line-height:1.15}
+.pu-brand-main{font-size:13.5px;font-weight:800;letter-spacing:.3px;color:#1e3a8a}
+.pu-brand-sub{font-size:10px;font-weight:600;color:#64748b;margin-top:1px}
+body.dark .pu-brand-main{color:#facc15}
+body.dark .pu-brand-sub{color:#cbd5e1}
 .bhumi-sidebar-row{display:flex;align-items:center;justify-content:space-between;padding:13px 20px;border-bottom:1px solid #f1f5f9;cursor:pointer;font-size:13.5px;font-weight:500;color:var(--text)}
 body.dark .bhumi-sidebar-row{border-color:var(--line)}
 .bhumi-sidebar-row:hover{background:var(--hover)}
@@ -172,7 +176,13 @@ body.dark .meja-fbtn.danger{border-color:rgba(239,68,68,.35)}
 .pdf-ticks-left{position:absolute;top:16px;bottom:16px;left:0;width:16px;pointer-events:none}
 .pdf-tk-t{position:absolute;top:50%;transform:translate(-50%,-50%);font-size:7.5px;color:#000;white-space:nowrap;line-height:1}
 .pdf-tk-l{position:absolute;left:50%;transform:translate(-50%,-50%) rotate(-90deg);font-size:7.5px;color:#000;white-space:nowrap;line-height:1}
+body.pdf-mode .base-blue-grid{display:none!important}
 .pdf-map-slot{flex:1;position:relative;border:1.5px solid #000;overflow:hidden;background:#e2e8f0}
+.pdf-zoom-ctl{position:absolute;top:10px;right:10px;z-index:550;display:flex;flex-direction:column;background:#fff;border:1px solid rgba(15,23,42,.22);border-radius:8px;box-shadow:0 2px 8px rgba(0,0,0,.18);overflow:hidden}
+.pdf-zoom-ctl button{width:30px;height:30px;border:none;background:#fff;color:#0f172a;font-size:18px;font-weight:700;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.pdf-zoom-ctl button:first-child{border-bottom:1px solid #e2e8f0}
+.pdf-zoom-ctl button:hover{background:#f1f5f9}
+.pdf-zoom-ctl button:active{background:#e2e8f0}
 .pdf-grid-overlay{position:absolute;inset:0;z-index:500;pointer-events:none;overflow:hidden}
 .pdf-grid-v{position:absolute;top:0;bottom:0;width:1px;background:rgba(0,0,0,.18)}
 .pdf-grid-h{position:absolute;left:0;right:0;height:1px;background:rgba(0,0,0,.18)}
@@ -267,6 +277,7 @@ body.pdf-mode #panelMeja .cari-top{display:none}
 
 /* ===== Mobile Responsive (Panel, Meja Kerja, Pencarian, PDF Preview) ===== */
 @media (max-width: 768px) {
+  .layers-modal-bg{backdrop-filter:none;background:rgba(15,23,42,.5)}
   .pdf-overlay{align-items:flex-start;padding:86px 10px 20px}
   .pdf-topbar{height:auto;min-height:0;padding:6px 8px;display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px;align-items:center}
   .pdf-top-hint{display:none}
@@ -298,9 +309,15 @@ body.pdf-mode #panelMeja .cari-top{display:none}
   .pdf-top-sel{font-size:11px;padding:5px 6px}
 }
 @media print{
-  html,body{width:auto!important;height:auto!important;overflow:visible!important;background:#fff!important}
-  .no-print,#panelMeja{display:none!important}
-  .pdf-overlay{position:static!important;padding:0!important;background:#fff!important;overflow:visible!important;display:block!important}
+  html,body{width:auto!important;height:auto!important;overflow:visible!important;background:#fff!important;margin:0!important;padding:0!important}
+  body > :not(#pdfOverlay),
+  body.pdf-mode #panelMeja,
+  body.pdf-mode #panelMeja.on,
+  .no-print,
+  .pdf-topbar,
+  .pdf-zoom-ctl{display:none!important}
+  body.pdf-meja-open .pdf-overlay,
+  .pdf-overlay{position:static!important;padding:0!important;margin:0!important;background:#fff!important;overflow:visible!important;display:block!important}
   .pdf-sheet{box-shadow:none!important;padding:0!important;margin:0 auto!important;width:100%!important;height:100vh!important;transform:none!important}
   .pdf-ed:empty:before{content:''!important}
   *{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
