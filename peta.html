@@ -215,7 +215,7 @@
 <div id="pdfOverlay" class="pdf-overlay">
   <div class="pdf-topbar no-print">
     <div style="display:flex;gap:10px;align-items:center">
-      <button class="btn ghost" onclick="togglePdfMeja()" style="display:inline-flex;align-items:center;gap:6px">
+      <button class="btn ghost pdf-btn-meja" onclick="togglePdfMeja()" style="display:inline-flex;align-items:center;gap:6px">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="3"/><line x1="9" y1="4" x2="9" y2="20"/></svg>
         Meja Kerja
       </button>
@@ -228,8 +228,8 @@
         <option value="a3-land">A3 Landscape</option>
       </select>
       <button id="pdfFitBtn" class="btn ghost" onclick="togglePdfFit()" title="Sesuaikan Layar / 100%">Fit</button>
-      <button class="btn" onclick="triggerPdfPrint()">🖨️ Simpan / Cetak PDF</button>
-      <button class="btn ghost" onclick="exitPdfPreview()">✕ Kembali</button>
+      <button class="btn pdf-btn-print" onclick="triggerPdfPrint()">🖨️ Simpan / Cetak PDF</button>
+      <button class="btn ghost pdf-btn-back" onclick="exitPdfPreview()">✕ Kembali</button>
     </div>
   </div>
   <input type="file" id="pdfLogoIn" accept="image/*" style="display:none" onchange="onPdfLogoUpload(event)"/>
