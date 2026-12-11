@@ -1645,8 +1645,7 @@ function openPdfPreview() {
 
 function triggerPdfPrint() {
   pdfIsPrinting = true;
-  const isMob = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
-  if (isMob) document.body.classList.add('pdf-mobile-print');
+  document.body.classList.add('pdf-printing');
   const sheet = $('pdfSheet'), ov = $('pdfOverlay');
   const wasMeja = document.body.classList.contains('pdf-meja-open');
   if (wasMeja) {
@@ -1655,13 +1654,19 @@ function triggerPdfPrint() {
   }
   if (sheet) { sheet.style.transform = ''; sheet.style.marginBottom = ''; }
   if (ov) { ov.style.paddingTop = '0px'; ov.style.paddingBottom = '0px'; }
-  map.invalidateSize();
-  if (pdfInsetMap) pdfInsetMap.invalidateSize();
+  map.invalidateSize(false);
+  if (pdfInsetMap) pdfInsetMap.invalidateSize(false);
   updatePdfLiveInfo();
+  updateParcelLabels();
+  updateSelectedEdges();
+  let restored = false;
   const restore = () => {
+    if (restored) return;
+    restored = true;
     window.removeEventListener('afterprint', restore);
+    window.removeEventListener('focus', onFocusRestore);
     pdfIsPrinting = false;
-    document.body.classList.remove('pdf-mobile-print');
+    document.body.classList.remove('pdf-printing');
     if (ov) { ov.style.paddingBottom = ''; }
     if (document.body.classList.contains('pdf-mode')) {
       if (wasMeja) {
@@ -1669,11 +1674,15 @@ function triggerPdfPrint() {
         $('panelMeja').classList.add('on');
       }
       fitPdfSheet();
-      setTimeout(() => { map.invalidateSize(); if (pdfInsetMap) pdfInsetMap.invalidateSize(); }, 80);
+      setTimeout(() => { map.invalidateSize(false); if (pdfInsetMap) pdfInsetMap.invalidateSize(false); updatePdfLiveInfo(); }, 80);
     }
   };
+  const onFocusRestore = () => setTimeout(restore, 300);
   window.addEventListener('afterprint', restore);
-  setTimeout(() => window.print(), 200);
+  setTimeout(() => {
+    window.addEventListener('focus', onFocusRestore);
+    window.print();
+  }, 240);
 }
 
 function exitPdfPreview() {

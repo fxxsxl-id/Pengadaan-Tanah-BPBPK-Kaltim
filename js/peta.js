@@ -39,7 +39,7 @@ const LandLayer = L.GridLayer.extend({
   }
 });
 
-const tileOpts = { updateWhenIdle: true, updateWhenZooming: false, keepBuffer: 2 };
+const tileOpts = { updateWhenIdle: false, updateWhenZooming: true, keepBuffer: 4 };
 const bases = {
   light: () => L.tileLayer('https://mt{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', { ...tileOpts, subdomains: '0123', maxNativeZoom: 20, maxZoom: 24 }),
   sat: () => L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { ...tileOpts, maxNativeZoom: 17, maxZoom: 24 }),
@@ -66,7 +66,7 @@ const GridLayer = L.GridLayer.extend({
     return d;
   }
 });
-new GridLayer({ tileSize: 512, zIndex: 420, className: 'base-blue-grid', updateWhenIdle: true, updateWhenZooming: false }).addTo(map);
+new GridLayer({ tileSize: 512, zIndex: 420, className: 'base-blue-grid', updateWhenIdle: false, updateWhenZooming: false }).addTo(map);
 labelLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { ...tileOpts, pane: 'labels', maxNativeZoom: 18, maxZoom: 22 });
 
 parcelLayer = L.geoJSON(D.parcel, {
@@ -177,6 +177,8 @@ function setBase(k, el) {
   baseLayer.setOpacity(op);
   baseLayer.bringToBack();
   currentBase = k;
+  const baseBg = { light: '#e6f4ea', osm: '#f2efe9', topo: '#e8f0e8', sat: '#1b242c', dark: '#1b242c' };
+  $('map').style.background = baseBg[k] || '#eef2f5';
   if (typeof bidangLayers !== 'undefined') {
     const fo = (k === 'light' || k === 'osm' || k === 'topo') ? 0.82 : 0.45;
     Object.values(bidangLayers).forEach(l => l.setStyle({ fillOpacity: fo }));
