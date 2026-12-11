@@ -197,7 +197,6 @@ function resetView() { map.flyTo(D.center, D.zoom); }
 /* ---- Lokasi Saya (High-Accuracy Live Geolocation) ---- */
 let locWatchId = null;
 let locMarker = null;
-let locCircle = null;
 let locLastFix = null;
 let locFollowing = false;
 let locHasFlown = false;
@@ -234,10 +233,6 @@ function smartLocateZoom(acc) {
   if (acc <= 50) return 18;
   if (acc <= 150) return 17;
   if (acc <= 500) return 16;
-  if (locCircle) {
-    const z = map.getBoundsZoom(locCircle.getBounds(), false, [60, 60]);
-    return Math.max(13, Math.min(16, z));
-  }
   return 15;
 }
 
@@ -287,7 +282,6 @@ function stopLocate(showMsg = false) {
     locWatchId = null;
   }
   if (locMarker) { map.removeLayer(locMarker); locMarker = null; }
-  if (locCircle) { map.removeLayer(locCircle); locCircle = null; }
   locLastFix = null;
   locFollowing = false;
   locHasFlown = false;
@@ -308,22 +302,6 @@ function handleLocPosition(pos) {
   const prevFix = locLastFix;
   locLastFix = { lat, lng, acc, heading, time: now };
   const latlng = L.latLng(lat, lng);
-
-  if (!locCircle) {
-    locCircle = L.circle(latlng, {
-      radius: Math.max(acc, 2),
-      pane: 'userLocation',
-      color: '#1a73e8',
-      weight: 1.5,
-      opacity: 0.45,
-      fillColor: '#1a73e8',
-      fillOpacity: 0.14,
-      interactive: false
-    }).addTo(map);
-  } else {
-    locCircle.setLatLng(latlng);
-    locCircle.setRadius(Math.max(acc, 2));
-  }
 
   if (!locMarker) {
     locMarker = L.marker(latlng, {
