@@ -1464,6 +1464,36 @@ function extractSheetId(urlOrId) {
   return /^[a-zA-Z0-9-_]{20,}$/.test(String(urlOrId).trim()) ? String(urlOrId).trim() : '';
 }
 
+function utm50sToLL(x, y) {
+  const a = 6378137.0, f = 1 / 298.257223563, e2 = 2 * f - f * f, ep2 = e2 / (1 - e2), k0 = 0.9996;
+  const lon0 = 117.0 * Math.PI / 180;
+  const e1 = (1 - Math.sqrt(1 - e2)) / (1 + Math.sqrt(1 - e2));
+  const M = (y - 10000000.0) / k0;
+  const mu = M / (a * (1 - e2 / 4 - 3 * e2 * e2 / 64 - 5 * Math.pow(e2, 3) / 256));
+  const p1 = mu
+    + (3 * e1 / 2 - 27 * Math.pow(e1, 3) / 32) * Math.sin(2 * mu)
+    + (21 * e1 * e1 / 16 - 55 * Math.pow(e1, 4) / 32) * Math.sin(4 * mu)
+    + (151 * Math.pow(e1, 3) / 96) * Math.sin(6 * mu)
+    + (1097 * Math.pow(e1, 4) / 512) * Math.sin(8 * mu);
+  const s = Math.sin(p1), c = Math.cos(p1), t = Math.tan(p1);
+  const N1 = a / Math.sqrt(1 - e2 * s * s);
+  const R1 = a * (1 - e2) / Math.pow(1 - e2 * s * s, 1.5);
+  const D = (x - 500000.0) / (N1 * k0);
+  const T1 = t * t, C1 = ep2 * c * c;
+  const lat = p1 - (N1 * t / R1) * (D * D / 2 - (5 + 3 * T1 + 10 * C1 - 4 * C1 * C1 - 9 * ep2) * Math.pow(D, 4) / 24 + (61 + 90 * T1 + 298 * C1 + 45 * T1 * T1 - 252 * ep2 - 3 * C1 * C1) * Math.pow(D, 6) / 720);
+  const lon = lon0 + (D - (1 + 2 * T1 + C1) * Math.pow(D, 3) / 6 + (5 - 2 * C1 + 28 * T1 - 3 * C1 * C1 + 8 * ep2 + 24 * T1 * T1) * Math.pow(D, 5) / 120) / c;
+  return [lat * 180 / Math.PI, lon * 180 / Math.PI];
+}
+
+function parseNumCell(v) {
+  if (v === undefined || v === null) return NaN;
+  const s = String(v).trim().replace(/\s+/g, '');
+  if (!s) return NaN;
+  // Handle Indonesian decimal comma (e.g. 466234,56) without breaking thousand dots
+  const norm = (s.includes(',') && !s.includes('.')) ? s.replace(',', '.') : s.replace(/,/g, '');
+  return Number(norm);
+}
+
 async function syncFromGoogleSheets() {
   const cfg = window.SHEETS_CONFIG;
   if (!cfg) return;
@@ -1471,6 +1501,8 @@ async function syncFromGoogleSheets() {
   const csvUrls = cfg.csvUrls || {};
   const tabs = cfg.tabs || {};
   const jobs = [];
+  const metaById = {};
+  (window.BIDANG || []).forEach(b => { metaById[b.id] = b; });
 
   (window.BIDANG || []).forEach(b => {
     const customUrl = csvUrls[b.id] ? String(csvUrls[b.id]).trim() : '';
@@ -1488,8 +1520,10 @@ async function syncFromGoogleSheets() {
   });
   if (!jobs.length) return;
 
-  let updated = 0;
+  let updated = 0, added = 0;
   await Promise.allSettled(jobs.map(async job => {
+    const b = metaById[job.id];
+    const isPtLayer = b && b.gtype === 'Point';
     const prefix = job.id.toLowerCase() + '_';
     for (const baseUrl of job.urls) {
       const sep = baseUrl.includes('?') ? '&' : '?';
@@ -1500,52 +1534,110 @@ async function syncFromGoogleSheets() {
       const rows = parseCsvRows(txt);
       if (rows.length < 2) continue;
       const headers = rows[0].map(h => h.trim());
-      const uidCol = headers.findIndex(h => h.toLowerCase() === 'uid');
-      if (uidCol < 0) continue;
+      const hl = headers.map(h => h.toLowerCase());
+      const uidCol = hl.indexOf('uid');
+      const xCol = hl.findIndex(h => h === 'utm_x' || h === 'x' || h === 'easting');
+      const yCol = hl.findIndex(h => h === 'utm_y' || h === 'y' || h === 'northing');
+      if (uidCol < 0 && !(isPtLayer && xCol >= 0 && yCol >= 0)) continue;
 
       let matchedThisJob = 0;
       for (let r = 1; r < rows.length; r++) {
         const cols = rows[r];
-        const uid = (cols[uidCol] || '').trim().toLowerCase();
-        if (!uid || !uid.startsWith(prefix) || !bidangByUid[uid]) continue;
-        const entry = bidangByUid[uid];
+        const rawUid = uidCol >= 0 ? (cols[uidCol] || '').trim().toLowerCase() : '';
+        // Skip rows belonging to another layer (when gviz falls back to first sheet)
+        if (rawUid && !rawUid.startsWith(prefix)) continue;
+
         const props = {};
         headers.forEach((h, idx) => {
-          if (!h || idx === uidCol) return;
+          if (!h || idx === uidCol || idx === xCol || idx === yCol) return;
           props[h] = (cols[idx] !== undefined ? cols[idx] : '').trim();
         });
-        entry.feature.properties = props;
-        const p = props, it = entry.item, b = entry.meta;
-        if (entry.isPt) {
-          const pid = p.Nomor !== undefined && p.Nomor !== '' ? String(p.Nomor) : (p.Id !== undefined && p.Id !== '' ? String(p.Id) : '');
-          const pNama = p.Nama || p.Name || '';
-          const pSub = 'Tahun Terpasang: ' + (p.Tahun_Terpasang || p.Tahun || '2025') + (p.Keterangan ? ' · ' + p.Keterangan : '');
-          it.nis = pid ? 'P.' + pid : '';
-          it.owner = pNama;
-          it.luas = pSub;
-          it.label = pNama ? (b.name + ' · ' + pNama) : (b.name + (pid ? ' · Nomor ' + pid : ''));
-          it.key = ('patok plang ' + b.name + ' nomor ' + pid + ' ' + Object.values(p).join(' ')).toLowerCase();
-        } else {
-          const nis = p.NIS || p.nis || '';
-          const owner = p.Pemilik || p.PEMILIK || p.Menguasai || p.TEXTSTRING || '';
-          const rawLuas = p.Luas_M2 || p.Luas_m2 || (it.ring && it.ring.length >= 3 ? Math.round(polyArea(it.ring)) : '');
-          const luas = rawLuas !== '' && !isNaN(Number(rawLuas)) ? Number(rawLuas).toLocaleString('id-ID') + ' m²' : (rawLuas ? rawLuas + ' m²' : '-');
-          it.nis = nis;
-          it.owner = owner;
-          it.luas = luas;
-          it.label = b.name + ' · NIS ' + (nis || '-') + ' · ' + owner;
-          it.key = Object.values(p).join(' ').toLowerCase();
+
+        const ux = xCol >= 0 ? parseNumCell(cols[xCol]) : NaN;
+        const uy = yCol >= 0 ? parseNumCell(cols[yCol]) : NaN;
+        const hasUtm = Number.isFinite(ux) && Number.isFinite(uy) && ux > 100000 && ux < 900000 && uy > 8000000 && uy < 10500000;
+
+        if (rawUid && bidangByUid[rawUid]) {
+          const entry = bidangByUid[rawUid];
+          entry.feature.properties = props;
+          const p = props, it = entry.item;
+          if (entry.isPt) {
+            if (hasUtm) {
+              const [nLat, nLng] = utm50sToLL(ux, uy);
+              entry.layer.setLatLng([nLat, nLng]);
+              it.lat = nLat; it.lng = nLng;
+              it.bounds = L.latLngBounds([nLat, nLng], [nLat, nLng]);
+            }
+            const pid = p.Nomor !== undefined && p.Nomor !== '' ? String(p.Nomor) : (p.Id !== undefined && p.Id !== '' ? String(p.Id) : '');
+            const pNama = p.Nama || p.Name || '';
+            const pSub = 'Tahun Terpasang: ' + (p.Tahun_Terpasang || p.Tahun || '2025') + (p.Keterangan ? ' · ' + p.Keterangan : '');
+            it.nis = pid ? 'P.' + pid : '';
+            it.owner = pNama;
+            it.luas = pSub;
+            it.label = pNama ? (b.name + ' · ' + pNama) : (b.name + (pid ? ' · Nomor ' + pid : ''));
+            it.key = ('patok plang ' + b.name + ' nomor ' + pid + ' ' + Object.values(p).join(' ')).toLowerCase();
+          } else {
+            const nis = p.NIS || p.nis || '';
+            const owner = p.Pemilik || p.PEMILIK || p.Menguasai || p.TEXTSTRING || '';
+            const rawLuas = p.Luas_M2 || p.Luas_m2 || (it.ring && it.ring.length >= 3 ? Math.round(polyArea(it.ring)) : '');
+            const luas = rawLuas !== '' && !isNaN(Number(rawLuas)) ? Number(rawLuas).toLocaleString('id-ID') + ' m²' : (rawLuas ? rawLuas + ' m²' : '-');
+            it.nis = nis;
+            it.owner = owner;
+            it.luas = luas;
+            it.label = b.name + ' · NIS ' + (nis || '-') + ' · ' + owner;
+            it.key = Object.values(p).join(' ').toLowerCase();
+          }
+          matchedThisJob++;
+          updated++;
+        } else if (isPtLayer && hasUtm && bidangLayers[job.id]) {
+          // Titik patok/plang BARU ditambahkan langsung dari Google Sheets (format UTM 50S)
+          const [nLat, nLng] = utm50sToLL(ux, uy);
+          const st = layerStyles[job.id] || BCOL[job.id] || { fill: '#ef4444', stroke: '#ffffff', weight: 1.5, fillOpacity: 0.95 };
+          const feat = { type: 'Feature', properties: props, geometry: { type: 'Point', coordinates: [nLng, nLat] } };
+          const mk = job.id === 'plang_bmn'
+            ? new SquareMarker([nLat, nLng], { renderer: canvasRenderer, radius: 5, color: st.stroke, weight: st.weight || 1.5, fillColor: st.fill, fillOpacity: st.fillOpacity ?? 1 })
+            : L.circleMarker([nLat, nLng], { renderer: canvasRenderer, radius: 4, color: st.stroke, weight: st.weight || 1.5, fillColor: st.fill, fillOpacity: st.fillOpacity ?? 0.95 });
+          mk.feature = feat;
+          mk.on('click', e => { if (window.toolMode || document.body.classList.contains('pdf-mode')) return; L.DomEvent.stopPropagation(e); showAttr(b.name, mk.feature.properties, mk, e.latlng); });
+          bidangLayers[job.id].addLayer(mk);
+          b.geojson.features.push(feat);
+
+          const pid = props.Nomor !== undefined && props.Nomor !== '' ? String(props.Nomor) : '';
+          const pNama = props.Nama || props.Name || '';
+          const pSub = 'Tahun Terpasang: ' + (props.Tahun_Terpasang || props.Tahun || '2025') + (props.Keterangan ? ' · ' + props.Keterangan : '');
+          const newItem = {
+            id: job.id, isPoint: true, nis: pid ? 'P.' + pid : '', owner: pNama, luas: pSub,
+            ring: null, bounds: L.latLngBounds([nLat, nLng], [nLat, nLng]),
+            label: pNama ? (b.name + ' · ' + pNama) : (b.name + (pid ? ' · Nomor ' + pid : '')),
+            key: ('patok plang ' + b.name + ' nomor ' + pid + ' ' + Object.values(props).join(' ')).toLowerCase(),
+            lat: nLat, lng: nLng
+          };
+          bidangIndex.push(newItem);
+          const newUid = rawUid || (prefix + 'sheet_' + r);
+          bidangByUid[newUid] = { feature: feat, layer: mk, item: newItem, meta: b, isPt: true };
+          matchedThisJob++;
+          added++;
         }
-        matchedThisJob++;
-        updated++;
       }
       if (matchedThisJob > 0) break;
     }
   }));
 
-  if (updated > 0) {
+  if (updated > 0 || added > 0) {
+    if (added > 0) {
+      (window.BIDANG || []).forEach(b => {
+        const cat = D.catalog.find(c => c.id === b.id);
+        if (cat && b.gtype === 'Point') cat.desc = b.desc + ' (' + b.geojson.features.length + ' titik)';
+      });
+      renderMeja();
+      renderKatalog();
+      syncPdfInsetLayers();
+    }
     updateParcelLabels();
-    toast('Data disinkronkan dari Google Sheets (' + updated + ' objek)');
+    const msg = added > 0
+      ? `Sinkronisasi Sheets: ${updated} diperbarui, ${added} titik baru`
+      : `Data disinkronkan dari Google Sheets (${updated} objek)`;
+    toast(msg);
   }
 }
 syncFromGoogleSheets();
