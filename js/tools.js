@@ -452,6 +452,7 @@ function applyBidangStyle(id) {
   if (catItem) catItem.legend = [[st.fill, catItem.name.replace(/^Bidang Tanah — /, ''), st.stroke]];
   const cnt = $('fltCnt-' + id);
   if (cnt) cnt.textContent = q ? `${matched} dari ${total} bidang cocok` : `Total ${total} bidang`;
+  if (typeof updateParcelLabels === 'function') updateParcelLabels();
 }
 function updateLayerSym(id, key, val) {
   if (!layerStyles[id]) return;
@@ -587,17 +588,30 @@ const BCOL = {
 let selectedLayer = null, selectedLayerBaseStyle = null, selectedRing = null;
 const selectedEdgeGroup = L.layerGroup().addTo(map);
 
-function isLabelScaleVisible() {
+function getMapScaleMeters() {
   const mpp = 156543.03392 * Math.cos(map.getCenter().lat * Math.PI / 180) / Math.pow(2, map.getZoom());
-  const nice = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000];
-  let scaleM = 1000; for (const n of nice) if (n / mpp <= 80) scaleM = n;
-  return scaleM <= 50;
+  const nice = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000];
+  let scaleM = nice[0];
+  for (const n of nice) if (n / mpp <= 80) scaleM = n;
+  return scaleM;
+}
+
+function isLabelScaleVisible() {
+  return getMapScaleMeters() <= 50;
+}
+
+function isEdgeLengthScaleVisible() {
+  return getMapScaleMeters() <= 20;
+}
+
+function isPointLabelScaleVisible() {
+  return getMapScaleMeters() <= 5;
 }
 
 function updateSelectedEdges() {
   selectedEdgeGroup.clearLayers();
   if (!selectedRing || selectedRing.length < 2) return;
-  const showLen = isLabelScaleVisible();
+  const showLen = isEdgeLengthScaleVisible();
   for (let i = 0; i < selectedRing.length; i++) {
     const a = selectedRing[i], b = selectedRing[(i + 1) % selectedRing.length], d = map.distance(a, b);
     L.circleMarker(a, { radius: 4, color: '#dc2626', weight: 2, fillColor: '#ffffff', fillOpacity: 1, interactive: false }).addTo(selectedEdgeGroup);
@@ -716,26 +730,77 @@ function polyRing(l) {
     return best;
   } catch (e) { return null; }
 }
+function segDistSq(px, py, ax, ay, bx, by) {
+  let dx = bx - ax, dy = by - ay;
+  if (dx !== 0 || dy !== 0) {
+    const t = ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy);
+    if (t > 1) { ax = bx; ay = by; }
+    else if (t > 0) { ax += dx * t; ay += dy * t; }
+  }
+  dx = px - ax; dy = py - ay;
+  return dx * dx + dy * dy;
+}
+function pointToPolyDist(lng, lat, ring) {
+  let inside = false, minD2 = Infinity;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const a = ring[i], b = ring[j];
+    if ((a.lat > lat) !== (b.lat > lat) && lng < (b.lng - a.lng) * (lat - a.lat) / (b.lat - a.lat) + a.lng) inside = !inside;
+    const d2 = segDistSq(lng, lat, a.lng, a.lat, b.lng, b.lat);
+    if (d2 < minD2) minD2 = d2;
+  }
+  return (inside ? 1 : -1) * Math.sqrt(minD2);
+}
+function polyVisualCenter(ring) {
+  if (!ring || ring.length < 3) return null;
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const p of ring) {
+    if (p.lng < minX) minX = p.lng; if (p.lng > maxX) maxX = p.lng;
+    if (p.lat < minY) minY = p.lat; if (p.lat > maxY) maxY = p.lat;
+  }
+  const w = maxX - minX, h = maxY - minY, cellSize = Math.min(w, h);
+  if (cellSize <= 0) return L.latLng((minY + maxY) / 2, (minX + maxX) / 2);
+  const precision = cellSize / 40;
+  const makeCell = (x, y, hs) => {
+    const d = pointToPolyDist(x, y, ring);
+    return { x, y, hs, d, max: d + hs * Math.SQRT2 };
+  };
+  const cells = [];
+  const step = Math.max(cellSize / 4, precision);
+  for (let x = minX; x < maxX; x += step) {
+    for (let y = minY; y < maxY; y += step) {
+      cells.push(makeCell(x + step / 2, y + step / 2, step / 2));
+    }
+  }
+  let a = 0, cx = 0, cy = 0;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const f = ring[j].lng * ring[i].lat - ring[i].lng * ring[j].lat;
+    a += f; cx += (ring[j].lng + ring[i].lng) * f; cy += (ring[j].lat + ring[i].lat) * f;
+  }
+  let best = Math.abs(a) > 1e-12 ? makeCell(cx / (3 * a), cy / (3 * a), 0) : makeCell((minX + maxX) / 2, (minY + maxY) / 2, 0);
+  const bboxCell = makeCell((minX + maxX) / 2, (minY + maxY) / 2, 0);
+  if (bboxCell.d > best.d) best = bboxCell;
+
+  let iter = 0;
+  while (cells.length && iter++ < 220) {
+    let bi = 0;
+    for (let i = 1; i < cells.length; i++) if (cells[i].max > cells[bi].max) bi = i;
+    const c = cells.splice(bi, 1)[0];
+    if (c.d > best.d) best = c;
+    if (c.max - best.d <= precision) continue;
+    const hs = c.hs / 2;
+    cells.push(makeCell(c.x - hs, c.y - hs, hs));
+    cells.push(makeCell(c.x + hs, c.y - hs, hs));
+    cells.push(makeCell(c.x - hs, c.y + hs, hs));
+    cells.push(makeCell(c.x + hs, c.y + hs, hs));
+  }
+  return L.latLng(best.y, best.x);
+}
 function polyCenter(l, r) {
   r = r || polyRing(l);
   if (!r) return l.getBounds().getCenter();
-  let a = 0, cx = 0, cy = 0;
-  for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
-    const f = r[j].lng * r[i].lat - r[i].lng * r[j].lat;
-    a += f; cx += (r[j].lng + r[i].lng) * f; cy += (r[j].lat + r[i].lat) * f;
-  }
-  if (Math.abs(a) > 1e-12) {
-    const pt = L.latLng(cy / (3 * a), cx / (3 * a));
-    if (inPoly(pt, r)) return pt;
-  }
-  const b = l.getBounds(), sw = b.getSouthWest(), ne = b.getNorthEast();
-  for (let gy = 1; gy <= 4; gy++) {
-    for (let gx = 1; gx <= 4; gx++) {
-      const pt = L.latLng(sw.lat + (ne.lat - sw.lat) * gy / 5, sw.lng + (ne.lng - sw.lng) * gx / 5);
-      if (inPoly(pt, r)) return pt;
-    }
-  }
-  return b.getCenter();
+  const vc = polyVisualCenter(r);
+  if (vc && inPoly(vc, r)) return vc;
+  return l.getBounds().getCenter();
 }
 
 const SquareMarker = L.CircleMarker.extend({
@@ -748,6 +813,12 @@ const SquareMarker = L.CircleMarker.extend({
     r._fillStroke(r._ctx, this);
   }
 });
+
+function formatPointLabel(layerId, pid, fallbackName) {
+  const num = (pid !== undefined && pid !== null) ? String(pid).trim() : '';
+  if (layerId === 'plang_bmn') return num ? ('Plang BMN ' + num) : (fallbackName || 'Plang BMN');
+  return num ? ('Patok BMN ' + num) : (fallbackName || 'Patok BMN');
+}
 
 let allBounds = null;
 const bidangByUid = {};
@@ -772,11 +843,13 @@ const bidangByUid = {};
         const pid = p.Nomor !== undefined && p.Nomor !== '' ? String(p.Nomor) : (p.Id !== undefined && p.Id !== '' ? String(p.Id) : '');
         const pNama = p.Nama || p.Name || '';
         const pSub = 'Tahun Terpasang: ' + (p.Tahun_Terpasang || p.Tahun || '2025') + (p.Keterangan ? ' · ' + p.Keterangan : '');
+        const ptLabel = formatPointLabel(b.id, pid, pNama);
         idxItem = {
-          id: b.id, isPoint: true, nis: pid ? 'P.' + pid : '', owner: pNama, luas: pSub,
+          id: b.id, isPoint: true, nis: pid ? 'P.' + pid : '', owner: pNama, luas: pSub, ptLabel,
+          layer: l, metaName: b.name,
           ring: null, bounds: L.latLngBounds(ll, ll),
           label: pNama ? (b.name + ' · ' + pNama) : (b.name + (pid ? ' · Nomor ' + pid : '')),
-          key: ('patok plang ' + b.name + ' nomor ' + pid + ' ' + Object.values(p).join(' ')).toLowerCase(),
+          key: ('patok plang bmn ' + ptLabel + ' ' + b.name + ' nomor ' + pid + ' ' + Object.values(p).join(' ')).toLowerCase(),
           lat: ll.lat, lng: ll.lng
         };
       } else {
@@ -810,69 +883,239 @@ setLayer = function (id, on) {
   _setLayer(id, on);
 };
 
-/* ---------- Label NIS & Pemilik: muncul pada skala <= 50 m & ukur ruang dalam poligon ---------- */
+/* ---------- Label NIS & Pemilik: muncul pada skala <= 50 m & selalu di dalam poligon ---------- */
 const parcelLabelGroup = L.layerGroup().addTo(map);
-function interiorSpan(lat, lng, ring) {
-  if (!ring || ring.length < 3) return null;
-  const xs = [], ys = [];
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const a = ring[i], b = ring[j];
-    if ((a.lat > lat) !== (b.lat > lat)) xs.push(a.lng + (lat - a.lat) * (b.lng - a.lng) / (b.lat - a.lat));
-    if ((a.lng > lng) !== (b.lng > lng)) ys.push(a.lat + (lng - a.lng) * (b.lat - a.lat) / (b.lng - a.lng));
+function inPolyPx(x, y, poly) {
+  let c = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i], b = poly[j];
+    if ((a.y > y) !== (b.y > y) && x < (b.x - a.x) * (y - a.y) / (b.y - a.y) + a.x) c = !c;
   }
-  xs.sort((u, v) => u - v); ys.sort((u, v) => u - v);
-  let x1 = lng, x2 = lng, y1 = lat, y2 = lat;
-  for (let i = 0; i + 1 < xs.length; i += 2) if (lng >= xs[i] && lng <= xs[i + 1]) { x1 = xs[i]; x2 = xs[i + 1]; break; }
-  for (let i = 0; i + 1 < ys.length; i += 2) if (lat >= ys[i] && lat <= ys[i + 1]) { y1 = ys[i]; y2 = ys[i + 1]; break; }
-  const p1 = map.latLngToLayerPoint([lat, x1]), p2 = map.latLngToLayerPoint([lat, x2]);
-  const q1 = map.latLngToLayerPoint([y1, lng]), q2 = map.latLngToLayerPoint([y2, lng]);
-  return {
-    inW: Math.abs(p2.x - p1.x),
-    inH: Math.abs(q2.y - q1.y),
-    midLat: (y1 + y2) / 2,
-    midLng: (x1 + x2) / 2
+  return c;
+}
+function segIntersectsRect(ax, ay, bx, by, x1, y1, x2, y2) {
+  let t0 = 0, t1 = 1;
+  const dx = bx - ax, dy = by - ay;
+  const checks = [[-dx, ax - x1], [dx, x2 - ax], [-dy, ay - y1], [dy, y2 - ay]];
+  for (const [p, q] of checks) {
+    if (Math.abs(p) < 1e-12) { if (q < 0) return false; }
+    else {
+      const r = q / p;
+      if (p < 0) { if (r > t1) return false; if (r > t0) t0 = r; }
+      else { if (r < t0) return false; if (r < t1) t1 = r; }
+    }
+  }
+  return t0 <= t1;
+}
+function rectInsidePolyPx(x1, y1, x2, y2, poly) {
+  if (x2 <= x1 || y2 <= y1) return false;
+  if (!inPolyPx(x1, y1, poly) || !inPolyPx(x2, y1, poly) || !inPolyPx(x2, y2, poly) || !inPolyPx(x1, y2, poly)) return false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    if (segIntersectsRect(poly[j].x, poly[j].y, poly[i].x, poly[i].y, x1, y1, x2, y2)) return false;
+  }
+  return true;
+}
+function horizSpanAtY(y, refX, poly) {
+  const xs = [];
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i], b = poly[j];
+    if ((a.y > y) !== (b.y > y)) xs.push(a.x + (y - a.y) * (b.x - a.x) / (b.y - a.y));
+  }
+  xs.sort((u, v) => u - v);
+  for (let i = 0; i + 1 < xs.length; i += 2) {
+    if (refX >= xs[i] && refX <= xs[i + 1]) return [xs[i], xs[i + 1]];
+  }
+  return null;
+}
+function inscribedBoxForHeight(cx, cy, h, pad, poly) {
+  const hh = h / 2 + pad;
+  const sTop = horizSpanAtY(cy - hh, cx, poly);
+  const sMid = horizSpanAtY(cy, cx, poly);
+  const sBot = horizSpanAtY(cy + hh, cx, poly);
+  if (!sTop || !sMid || !sBot) return null;
+  const x1 = Math.max(sTop[0], sMid[0], sBot[0]) + pad;
+  const x2 = Math.min(sTop[1], sMid[1], sBot[1]) - pad;
+  let w = x2 - x1;
+  if (w < 10) return null;
+  const mx = (x1 + x2) / 2;
+  // Jika sudut cekung poligon memotong kotak, persempit secara bertahap hingga 100% berada di dalam poligon
+  if (!rectInsidePolyPx(mx - w / 2 - pad, cy - hh, mx + w / 2 + pad, cy + hh, poly)) {
+    let lo = 0, hi = w;
+    for (let k = 0; k < 7; k++) {
+      const mid = (lo + hi) / 2;
+      if (rectInsidePolyPx(mx - mid / 2 - pad, cy - hh, mx + mid / 2 + pad, cy + hh, poly)) lo = mid;
+      else hi = mid;
+    }
+    w = lo;
+  }
+  if (w < 10) return null;
+  return { cx: mx, cy, w: Math.min(Math.floor(w), 280) };
+}
+const _lblMeasureCtx = document.createElement('canvas').getContext('2d');
+function measureLabelText(txt, px, weight = 600) {
+  if (!txt) return 0;
+  _lblMeasureCtx.font = `${weight} ${px}px Roboto, "Segoe UI", Arial, sans-serif`;
+  return _lblMeasureCtx.measureText(txt).width;
+}
+function fitParcelLabelInside(x) {
+  if (!x.ring || x.ring.length < 3) return null;
+  const poly = x.ring.map(ll => map.latLngToLayerPoint(ll));
+  const c0 = map.latLngToLayerPoint([x.lat, x.lng]);
+  if (!inPolyPx(c0.x, c0.y, poly)) return null;
+
+  // Hitung rentang vertikal pada x = c0.x agar dapat memilih posisi y paling lapang
+  const ys = [];
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i], b = poly[j];
+    if ((a.x > c0.x) !== (b.x > c0.x)) ys.push(a.y + (c0.x - a.x) * (b.y - a.y) / (b.x - a.x));
+  }
+  ys.sort((u, v) => u - v);
+  let yMin = c0.y, yMax = c0.y;
+  for (let i = 0; i + 1 < ys.length; i += 2) {
+    if (c0.y >= ys[i] && c0.y <= ys[i + 1]) { yMin = ys[i]; yMax = ys[i + 1]; break; }
+  }
+  const cyCandidates = [c0.y];
+  const yMid = (yMin + yMax) / 2;
+  if (Math.abs(yMid - c0.y) > 3 && inPolyPx(c0.x, yMid, poly)) cyCandidates.push(yMid);
+
+  const pad = 5;
+  const nisTxt = x.nis ? String(x.nis).trim() : '';
+  const ownerTxt = x.owner ? String(x.owner).trim() : '';
+
+  const bestBoxForH = (h) => {
+    let best = null;
+    for (const cy of cyCandidates) {
+      const b = inscribedBoxForHeight(c0.x, cy, h, pad, poly);
+      if (b && (!best || b.w > best.w)) best = b;
+    }
+    return best;
   };
+
+  // 1) Coba tampilkan NIS + Pemilik (Pemilik selalu utuh 1 baris tanpa enter/terpotong)
+  if (ownerTxt) {
+    const sizes = [[11, 9.5], [10, 8.5], [9, 7.5], [8, 7], [7.5, 6.5]];
+    for (const [ns, os] of sizes) {
+      const nisNeedW = nisTxt ? Math.ceil(measureLabelText(nisTxt, ns, 700)) + 4 : 0;
+      const nisH = nisTxt ? Math.ceil(ns * 1.2) : 0;
+      const ownLineH = Math.ceil(os * 1.25);
+      const ownNeedW = Math.ceil(measureLabelText(ownerTxt, os, 600)) + 6;
+      const reqW = Math.max(nisNeedW, ownNeedW);
+      const h = nisH + ownLineH + 2;
+      const box = bestBoxForH(h);
+      if (!box || box.w < reqW) continue;
+      if (rectInsidePolyPx(box.cx - reqW / 2 - 4, box.cy - h / 2 - 4, box.cx + reqW / 2 + 4, box.cy + h / 2 + 4, poly)) {
+        return { cx: box.cx, cy: box.cy, w: reqW, h, nisSize: ns, ownerSize: os, showOwner: true };
+      }
+    }
+  }
+
+  // 2) Fallback: tampilkan NIS saja jika muat 100% di dalam poligon dengan margin aman
+  if (nisTxt) {
+    const nisSizes = [11, 10, 9, 8, 7, 6.5];
+    for (const ns of nisSizes) {
+      const h = Math.ceil(ns * 1.22) + 2;
+      const nisNeedW = Math.ceil(measureLabelText(nisTxt, ns, 700)) + 4;
+      const box = bestBoxForH(h);
+      if (!box || box.w < nisNeedW) continue;
+      const useW = Math.min(box.w, Math.max(nisNeedW, 14));
+      if (rectInsidePolyPx(box.cx - useW / 2 - 4, box.cy - h / 2 - 4, box.cx + useW / 2 + 4, box.cy + h / 2 + 4, poly)) {
+        return { cx: box.cx, cy: box.cy, w: useW, h, nisSize: ns, ownerSize: 0, showOwner: false };
+      }
+    }
+  }
+  return null;
 }
 
 function updateParcelLabels() {
   parcelLabelGroup.clearLayers();
-  if (!isLabelScaleVisible()) return;
+  const showParcelLbl = isLabelScaleVisible();
+  const showPointLbl = isPointLabelScaleVisible();
+  if (!showParcelLbl && !showPointLbl) return;
 
   const vb = map.getBounds();
   const placed = [];
 
-  bidangIndex.forEach(x => {
-    if (x.isPoint || !state[x.id] || layerLabelsOn[x.id] === false || (!x.nis && !x.owner)) return;
-    if (!vb.intersects(x.bounds)) return;
+  if (showParcelLbl) {
+    bidangIndex.forEach(x => {
+      if (x.isPoint || !state[x.id] || layerLabelsOn[x.id] === false || (!x.nis && !x.owner)) return;
+      if (!vb.intersects(x.bounds)) return;
+      const flt = (layerFilters[x.id] || '').trim().toLowerCase();
+      if (flt && !x.key.includes(flt)) return;
 
-    const span = interiorSpan(x.lat, x.lng, x.ring);
-    if (!span) return;
-    const inW = span.inW, inH = span.inH;
-    if (inW < 14 || inH < 10) return;
+      const fit = fitParcelLabelInside(x);
+      if (!fit) return;
 
-    const nisSize = Math.min(12, Math.max(7, Math.round(Math.min(inW / 3.8, inH / 2.2))));
-    const ownerSize = Math.min(10, Math.max(6.5, nisSize - 1.5));
-    const showOwner = Boolean(x.owner) && inW >= 32 && inH >= 20;
+      const box = { x1: fit.cx - fit.w / 2 - 1, y1: fit.cy - fit.h / 2 - 1, x2: fit.cx + fit.w / 2 + 1, y2: fit.cy + fit.h / 2 + 1 };
+      if (placed.some(b => !(box.x2 < b.x1 || box.x1 > b.x2 || box.y2 < b.y1 || box.y1 > b.y2))) return;
+      placed.push(box);
 
-    const w = Math.min(Math.floor(inW * 0.86), 120);
-    const h = Math.floor(inH * 0.86);
-    const pt = map.latLngToLayerPoint([span.midLat, span.midLng]);
+      const safeNis = x.nis ? String(x.nis).trim().replace(/</g, '&lt;') : '';
+      const safeOwner = x.owner ? String(x.owner).trim().replace(/</g, '&lt;') : '';
+      if (!safeNis && !(fit.showOwner && safeOwner)) return;
+      const html = `<div class="parcel-lbl" style="width:${fit.w}px;max-height:${fit.h}px">` +
+        (safeNis ? `<b style="font-size:${fit.nisSize}px">${safeNis}</b>` : '') +
+        (fit.showOwner && safeOwner ? `<span style="font-size:${fit.ownerSize}px">${safeOwner}</span>` : '') +
+        `</div>`;
 
-    const boxH = showOwner ? Math.min(h, nisSize + ownerSize * 2.3 + 4) : (nisSize + 3);
-    const box = { x1: pt.x - w / 2 - 1, y1: pt.y - boxH / 2 - 1, x2: pt.x + w / 2 + 1, y2: pt.y + boxH / 2 + 1 };
-    if (placed.some(b => !(box.x2 < b.x1 || box.x1 > b.x2 || box.y2 < b.y1 || box.y1 > b.y2))) return;
-    placed.push(box);
+      const ll = map.layerPointToLatLng([fit.cx, fit.cy]);
+      L.marker(ll, {
+        icon: L.divIcon({ className: '', html, iconSize: [0, 0], iconAnchor: [0, 0] }),
+        interactive: false
+      }).addTo(parcelLabelGroup);
+    });
+  }
 
-    const html = `<div class="parcel-lbl" style="width:${w}px;max-height:${h}px">` +
-      (x.nis ? `<b style="font-size:${nisSize}px">${x.nis}</b>` : '') +
-      (showOwner ? `<span style="font-size:${ownerSize}px">${x.owner}</span>` : '') +
-      `</div>`;
+  /* Label Patok BMN & Plang BMN saat zoom skala <= 5 m */
+  if (showPointLbl) {
+    const isMob = window.innerWidth <= 640;
+    const visPts = bidangIndex.filter(x => {
+      if (!x.isPoint || !x.ptLabel || !state[x.id] || layerLabelsOn[x.id] === false) return false;
+      if (!vb.contains([x.lat, x.lng])) return false;
+      const flt = (layerFilters[x.id] || '').trim().toLowerCase();
+      if (flt && !x.key.includes(flt)) return false;
+      return true;
+    });
+    // Prioritaskan Plang BMN terlebih dahulu agar tidak tertutup Patok di dekatnya
+    visPts.sort((a, b) => (a.id === 'plang_bmn' ? 0 : 1) - (b.id === 'plang_bmn' ? 0 : 1));
 
-    L.marker([span.midLat, span.midLng], {
-      icon: L.divIcon({ className: '', html, iconSize: [0, 0], iconAnchor: [0, 0] }),
-      interactive: false
-    }).addTo(parcelLabelGroup);
-  });
+    const ptPlaced = [];
+    const gap = 8;
+    const estH = isMob ? 15 : 17;
+    visPts.forEach(x => {
+      const text = x.ptLabel;
+      const estW = Math.max(isMob ? 42 : 48, Math.round(text.length * (isMob ? 5.6 : 6.2) + 10));
+      const pt = map.latLngToLayerPoint([x.lat, x.lng]);
+      const candidates = [
+        { x1: pt.x - estW / 2, y1: pt.y - gap - estH, x2: pt.x + estW / 2, y2: pt.y - gap, tf: 'translate(-50%,calc(-100% - 8px))' },
+        { x1: pt.x - estW / 2, y1: pt.y + gap, x2: pt.x + estW / 2, y2: pt.y + gap + estH, tf: 'translate(-50%,8px)' },
+        { x1: pt.x + gap, y1: pt.y - estH / 2, x2: pt.x + gap + estW, y2: pt.y + estH / 2, tf: 'translate(8px,-50%)' },
+        { x1: pt.x - gap - estW, y1: pt.y - estH / 2, x2: pt.x - gap, y2: pt.y + estH / 2, tf: 'translate(calc(-100% - 8px),-50%)' }
+      ];
+      const chosen = candidates.find(c => !ptPlaced.some(b => !(c.x2 < b.x1 || c.x1 > b.x2 || c.y2 < b.y1 || c.y1 > b.y2)));
+      if (!chosen) return;
+      ptPlaced.push(chosen);
+
+      const cls = x.id === 'plang_bmn' ? 'plang' : (x.id === 'patok_subwp' ? 'patok-subwp' : 'patok-kipp');
+      const safeTxt = String(text).replace(/</g, '&lt;');
+      const ptMk = L.marker([x.lat, x.lng], {
+        icon: L.divIcon({
+          className: '',
+          html: `<div class="pt-lbl ${cls}" style="transform:${chosen.tf}">${safeTxt}</div>`,
+          iconSize: [0, 0],
+          iconAnchor: [0, 0]
+        }),
+        interactive: true,
+        zIndexOffset: x.id === 'plang_bmn' ? 300 : 200
+      }).addTo(parcelLabelGroup);
+      ptMk.on('click', e => {
+        if (window.toolMode || document.body.classList.contains('pdf-mode')) return;
+        L.DomEvent.stopPropagation(e);
+        if (x.layer && x.layer.feature) {
+          showAttr(x.metaName || LAYER_NAMES[x.id] || x.id, x.layer.feature.properties, x.layer, L.latLng(x.lat, x.lng));
+        }
+      });
+    });
+  }
 }
 let lblTimer = 0;
 function scheduleLabelUpdate() {
@@ -1439,7 +1682,7 @@ function exitPdfPreview() {
     slot.removeEventListener('wheel', onPdfSlotWheel);
     slot.removeEventListener('dblclick', onPdfSlotDblClick);
   }
-  map.options.zoomSnap = 1;
+  map.options.zoomSnap = 0.1;
   map.scrollWheelZoom.enable();
   map.doubleClickZoom.enable();
   document.body.classList.remove('pdf-mode', 'pdf-meja-open');
@@ -1604,8 +1847,9 @@ async function syncFromGoogleSheets() {
             it.nis = pid ? 'P.' + pid : '';
             it.owner = pNama;
             it.luas = pSub;
+            it.ptLabel = formatPointLabel(it.id, pid, pNama);
             it.label = pNama ? (b.name + ' · ' + pNama) : (b.name + (pid ? ' · Nomor ' + pid : ''));
-            it.key = ('patok plang ' + b.name + ' nomor ' + pid + ' ' + Object.values(p).join(' ')).toLowerCase();
+            it.key = ('patok plang bmn ' + it.ptLabel + ' ' + b.name + ' nomor ' + pid + ' ' + Object.values(p).join(' ')).toLowerCase();
           } else {
             const nis = p.NIS || p.nis || '';
             const owner = p.Pemilik || p.PEMILIK || p.Menguasai || p.TEXTSTRING || '';
@@ -1635,11 +1879,13 @@ async function syncFromGoogleSheets() {
           const pid = props.Nomor !== undefined && props.Nomor !== '' ? String(props.Nomor) : '';
           const pNama = props.Nama || props.Name || '';
           const pSub = 'Tahun Terpasang: ' + (props.Tahun_Terpasang || props.Tahun || '2025') + (props.Keterangan ? ' · ' + props.Keterangan : '');
+          const ptLabel = formatPointLabel(job.id, pid, pNama);
           const newItem = {
-            id: job.id, isPoint: true, nis: pid ? 'P.' + pid : '', owner: pNama, luas: pSub,
+            id: job.id, isPoint: true, nis: pid ? 'P.' + pid : '', owner: pNama, luas: pSub, ptLabel,
+            layer: mk, metaName: b.name,
             ring: null, bounds: L.latLngBounds([nLat, nLng], [nLat, nLng]),
             label: pNama ? (b.name + ' · ' + pNama) : (b.name + (pid ? ' · Nomor ' + pid : '')),
-            key: ('patok plang ' + b.name + ' nomor ' + pid + ' ' + Object.values(props).join(' ')).toLowerCase(),
+            key: ('patok plang bmn ' + ptLabel + ' ' + b.name + ' nomor ' + pid + ' ' + Object.values(props).join(' ')).toLowerCase(),
             lat: nLat, lng: nLng
           };
           bidangIndex.push(newItem);

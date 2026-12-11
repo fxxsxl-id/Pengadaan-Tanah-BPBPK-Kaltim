@@ -48,14 +48,23 @@ h5{font-size:12px;margin:12px 0 6px}
 .parcel-lbl{pointer-events:none;text-align:center;transform:translate(-50%,-50%);
   text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 5px #fff;line-height:1.15;overflow:hidden}
 .parcel-lbl b{display:block;color:#0f172a;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.parcel-lbl span{display:block;color:#1e293b;font-weight:600;white-space:normal;word-break:break-word;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.parcel-lbl span{display:block;color:#1e293b;font-weight:600;white-space:nowrap;word-break:normal;overflow:hidden;text-overflow:ellipsis}
 @media (max-width: 640px) {
   .parcel-lbl{text-shadow:-1px -1px 0 #fff,1px -1px 0 #fff,-1px 1px 0 #fff,1px 1px 0 #fff,0 0 5px #fff}
-  .parcel-lbl b{color:#000000;font-size:10px!important}
-  .parcel-lbl span{color:#111827;font-size:8.5px!important;font-weight:700}
+  .parcel-lbl b{color:#000000}
+  .parcel-lbl span{color:#111827;font-weight:700}
 }
 .edge-lbl{pointer-events:none;color:#dc2626;font-size:11px;font-weight:700;white-space:nowrap;
   text-shadow:-1.5px -1.5px 0 #fff,1.5px -1.5px 0 #fff,-1.5px 1.5px 0 #fff,1.5px 1.5px 0 #fff,0 0 4px #fff}
+.pt-lbl{pointer-events:auto;cursor:pointer;display:inline-block;white-space:nowrap;font-size:10px;font-weight:700;line-height:1.25;
+  padding:1px 5px;border-radius:4px;background:rgba(255,255,255,.9);box-shadow:0 1px 3px rgba(0,0,0,.25);border:1px solid #cbd5e1;color:#0f172a;transition:filter .15s,box-shadow .15s}
+.pt-lbl:hover{filter:brightness(.96);box-shadow:0 2px 6px rgba(0,0,0,.32)}
+.pt-lbl.plang{color:#0f766e;border-color:#0d9488;background:rgba(240,253,250,.94)}
+.pt-lbl.patok-kipp{color:#b91c1c;border-color:#ef4444;background:rgba(254,242,242,.92)}
+.pt-lbl.patok-subwp{color:#0369a1;border-color:#0284c7;background:rgba(240,249,255,.92)}
+@media (max-width: 640px) {
+  .pt-lbl{font-size:9px;padding:1px 4px}
+}
 
 /* Panel Pencarian (Koordinat / Bidang / Batas) */
 .cari-panel{padding-top:0!important;width:360px!important;max-width:calc(100vw - 52px);z-index:1085!important;box-shadow:3px 0 18px rgba(0,0,0,.14)!important}
