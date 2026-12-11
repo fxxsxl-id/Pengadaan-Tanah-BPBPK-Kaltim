@@ -322,7 +322,7 @@ body.pdf-mode #panelMeja .cari-top{display:none}
   .pdf-top-sel{font-size:11px;padding:5px 6px}
 }
 @media print{
-  html,body{width:100%!important;height:100%!important;overflow:hidden!important;background:#fff!important;margin:0!important;padding:0!important}
+  html,body{width:auto!important;height:auto!important;overflow:visible!important;background:#fff!important;margin:0!important;padding:0!important}
   body > :not(#pdfOverlay),
   body.pdf-mode #panelMeja,
   body.pdf-mode #panelMeja.on,
@@ -330,11 +330,11 @@ body.pdf-mode #panelMeja .cari-top{display:none}
   .pdf-topbar,
   .pdf-zoom-ctl{display:none!important}
   body.pdf-meja-open .pdf-overlay,
-  .pdf-overlay{position:fixed!important;inset:0!important;width:100%!important;height:100%!important;padding:0!important;margin:0!important;background:#fff!important;overflow:hidden!important;display:block!important}
-  .pdf-sheet,
-  .pdf-sheet.a4-land,
-  .pdf-sheet.a4-port,
-  .pdf-sheet.a3-land{width:100%!important;height:100%!important;max-width:100%!important;max-height:100%!important;box-sizing:border-box!important;box-shadow:none!important;padding:0!important;margin:0!important;transform:none!important;overflow:hidden!important;break-inside:avoid!important;page-break-inside:avoid!important;page-break-after:avoid!important;break-after:avoid!important}
+  .pdf-overlay{position:static!important;inset:auto!important;width:auto!important;height:auto!important;padding:0!important;margin:0!important;background:#fff!important;overflow:visible!important;display:block!important}
+  .pdf-sheet{box-sizing:border-box!important;box-shadow:none!important;padding:0!important;margin:0 auto!important;transform:none!important;overflow:hidden!important;break-inside:avoid!important;page-break-inside:avoid!important;page-break-after:avoid!important;break-after:avoid!important}
+  .pdf-sheet.a4-land{width:287mm!important;height:200mm!important;max-height:200mm!important}
+  .pdf-sheet.a4-port{width:200mm!important;height:287mm!important;max-height:287mm!important}
+  .pdf-sheet.a3-land{width:410mm!important;height:287mm!important;max-height:287mm!important}
   .pdf-layout{width:100%!important;height:100%!important;overflow:hidden!important}
   .pdf-ed:empty:before{content:''!important}
   *{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
