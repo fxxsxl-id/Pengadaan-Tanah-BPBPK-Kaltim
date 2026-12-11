@@ -601,7 +601,7 @@ function isLabelScaleVisible() {
 }
 
 function isEdgeLengthScaleVisible() {
-  return getMapScaleMeters() <= 20;
+  return getMapScaleMeters() <= 10;
 }
 
 function isPointLabelScaleVisible() {
@@ -707,6 +707,77 @@ function showAttr(title, p, layer, latlng) {
       <button disabled>›</button>
     </div>`;
   $('info').classList.add('on');
+  requestAnimationFrame(() => panSelectedClearOfInfo(layer, curCenter));
+}
+
+function panSelectedClearOfInfo(layer, focusLL) {
+  const infoEl = $('info');
+  if (!infoEl || !infoEl.classList.contains('on')) return;
+  const infoRect = infoEl.getBoundingClientRect();
+  if (!infoRect.width || !infoRect.height) return;
+
+  const mapRect = map.getContainer().getBoundingClientRect();
+  const isMob = window.innerWidth <= 640;
+  const topSafe = isMob ? 56 : 74;
+  const bottomSafe = Math.max(topSafe + 32, (infoRect.top - mapRect.top) - 22);
+  const leftSafe = document.body.classList.contains('no-rail') ? 14 : (isMob ? 58 : 82);
+  const rightSafe = mapRect.width - (isMob ? 48 : 64);
+
+  let fx1, fy1, fx2, fy2;
+  if (layer && layer.getBounds && typeof layer.getBounds === 'function') {
+    const b = layer.getBounds();
+    if (!b.isValid()) return;
+    const nw = map.latLngToContainerPoint(b.getNorthWest());
+    const se = map.latLngToContainerPoint(b.getSouthEast());
+    fx1 = Math.min(nw.x, se.x); fx2 = Math.max(nw.x, se.x);
+    fy1 = Math.min(nw.y, se.y); fy2 = Math.max(nw.y, se.y);
+  } else if (focusLL) {
+    const pt = map.latLngToContainerPoint(focusLL);
+    fx1 = pt.x - 24; fx2 = pt.x + 24;
+    fy1 = pt.y - 24; fy2 = pt.y + 24;
+  } else {
+    return;
+  }
+
+  const infoLeft = (infoRect.left - mapRect.left) - 12;
+  const infoRight = (infoRect.right - mapRect.left) + 12;
+  const infoTop = (infoRect.top - mapRect.top) - 16;
+  const infoBot = (infoRect.bottom - mapRect.top) + 12;
+
+  const overlapsInfo = !(fx2 < infoLeft || fx1 > infoRight || fy2 < infoTop || fy1 > infoBot);
+  const outSide = fx1 < leftSafe || fx2 > rightSafe || fy1 < topSafe || fy2 > mapRect.height - 16;
+  if (!overlapsInfo && !outSide) return;
+
+  let dx = 0, dy = 0;
+  const availH = bottomSafe - topSafe;
+  const featH = fy2 - fy1;
+
+  if (overlapsInfo || fy2 > bottomSafe) {
+    if (featH <= availH) {
+      // Geser peta ke atas agar seluruh bidang berada rapi di atas popup informasi
+      if (fy2 > bottomSafe) dy = fy2 - bottomSafe;
+      if (fy1 - dy < topSafe) dy = fy1 - topSafe;
+    } else {
+      // Bidang lebih tinggi dari ruang atas popup: pusatkan bidang/titik klik di area terbuka di atas popup
+      const focusPt = focusLL ? map.latLngToContainerPoint(focusLL) : { y: (fy1 + fy2) / 2 };
+      const targetCenterY = (topSafe + bottomSafe) / 2;
+      const desiredY = Math.min(Math.max(focusPt.y, fy1 + availH * 0.35), fy2 - availH * 0.25);
+      dy = desiredY - targetCenterY;
+    }
+  } else if (fy1 < topSafe) {
+    dy = fy1 - topSafe;
+  }
+
+  const availW = rightSafe - leftSafe;
+  const featW = fx2 - fx1;
+  if (featW <= availW) {
+    if (fx1 < leftSafe) dx = fx1 - leftSafe;
+    else if (fx2 > rightSafe) dx = fx2 - rightSafe;
+  }
+
+  if (Math.abs(dx) > 4 || Math.abs(dy) > 4) {
+    map.panBy([Math.round(dx), Math.round(dy)], { animate: true, duration: 0.4 });
+  }
 }
 
 function showInfo(p) {
@@ -806,11 +877,17 @@ function polyCenter(l, r) {
 const SquareMarker = L.CircleMarker.extend({
   _updatePath() {
     const r = this._renderer;
-    if (!r || !r._ctx || !r._bounds || !r._bounds.intersects(this._pxBounds)) return;
-    const p = this._point, s = this._radius;
-    r._ctx.beginPath();
-    r._ctx.rect(p.x - s, p.y - s, s * 2, s * 2);
-    r._fillStroke(r._ctx, this);
+    if (!r) return;
+    if (r._ctx) {
+      if (!r._bounds || !r._bounds.intersects(this._pxBounds)) return;
+      const p = this._point, s = this._radius;
+      r._ctx.beginPath();
+      r._ctx.rect(p.x - s, p.y - s, s * 2, s * 2);
+      r._fillStroke(r._ctx, this);
+    } else if (r._setPath) {
+      const p = this._point, s = this._radius;
+      r._setPath(this, `M${p.x - s},${p.y - s}h${s * 2}v${s * 2}h${-s * 2}z`);
+    }
   }
 });
 
@@ -820,18 +897,27 @@ function formatPointLabel(layerId, pid, fallbackName) {
   return num ? ('Patok BMN ' + num) : (fallbackName || 'Patok BMN');
 }
 
+map.createPane('patokPane');
+map.getPane('patokPane').style.zIndex = 460;
+map.createPane('plangPane');
+map.getPane('plangPane').style.zIndex = 465;
+const patokRenderer = L.svg({ pane: 'patokPane', padding: 0.35 });
+const plangRenderer = L.svg({ pane: 'plangPane', padding: 0.35 });
+
 let allBounds = null;
 const bidangByUid = {};
 (window.BIDANG || []).forEach(b => {
   const isPt = b.gtype === 'Point';
   const col = BCOL[b.id] || { fill: '#fdbb4b', stroke: '#1e9e55' };
+  const ptPane = b.id === 'plang_bmn' ? 'plangPane' : 'patokPane';
+  const ptRenderer = b.id === 'plang_bmn' ? plangRenderer : patokRenderer;
   let fIdx = 0;
   const lyr = L.geoJSON(b.geojson, {
-    renderer: canvasRenderer,
+    renderer: isPt ? ptRenderer : canvasRenderer,
     style: { color: col.stroke, weight: 1.4, fillColor: col.fill, fillOpacity: .78, smoothFactor: 1.2 },
     pointToLayer: isPt ? (f, ll) => (b.id === 'plang_bmn'
-      ? new SquareMarker(ll, { renderer: canvasRenderer, radius: 5, color: col.stroke, weight: 1.5, fillColor: col.fill, fillOpacity: 1 })
-      : L.circleMarker(ll, { renderer: canvasRenderer, radius: 4, color: col.stroke, weight: 1.5, fillColor: col.fill, fillOpacity: 0.95 })
+      ? new SquareMarker(ll, { pane: ptPane, renderer: ptRenderer, radius: 5, color: col.stroke, weight: 1.5, fillColor: col.fill, fillOpacity: 1 })
+      : L.circleMarker(ll, { pane: ptPane, renderer: ptRenderer, radius: 4, color: col.stroke, weight: 1.5, fillColor: col.fill, fillOpacity: 0.95 })
     ) : undefined,
     onEachFeature: (f, l) => {
       const uid = b.id + '_' + (++fIdx);
@@ -1878,8 +1964,8 @@ async function syncFromGoogleSheets() {
           const st = layerStyles[job.id] || BCOL[job.id] || { fill: '#ef4444', stroke: '#ffffff', weight: 1.5, fillOpacity: 0.95 };
           const feat = { type: 'Feature', properties: props, geometry: { type: 'Point', coordinates: [nLng, nLat] } };
           const mk = job.id === 'plang_bmn'
-            ? new SquareMarker([nLat, nLng], { renderer: canvasRenderer, radius: 5, color: st.stroke, weight: st.weight || 1.5, fillColor: st.fill, fillOpacity: st.fillOpacity ?? 1 })
-            : L.circleMarker([nLat, nLng], { renderer: canvasRenderer, radius: 4, color: st.stroke, weight: st.weight || 1.5, fillColor: st.fill, fillOpacity: st.fillOpacity ?? 0.95 });
+            ? new SquareMarker([nLat, nLng], { pane: 'plangPane', renderer: plangRenderer, radius: 5, color: st.stroke, weight: st.weight || 1.5, fillColor: st.fill, fillOpacity: st.fillOpacity ?? 1 })
+            : L.circleMarker([nLat, nLng], { pane: 'patokPane', renderer: patokRenderer, radius: 4, color: st.stroke, weight: st.weight || 1.5, fillColor: st.fill, fillOpacity: st.fillOpacity ?? 0.95 });
           mk.feature = feat;
           mk.on('click', e => { if (window.toolMode || document.body.classList.contains('pdf-mode')) return; L.DomEvent.stopPropagation(e); showAttr(b.name, mk.feature.properties, mk, e.latlng); });
           bidangLayers[job.id].addLayer(mk);
