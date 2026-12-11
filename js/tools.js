@@ -581,6 +581,8 @@ const BCOL = {
   subwp: { fill: '#60a5fa', stroke: '#1d4ed8' },
   ipa: { fill: '#34d399', stroke: '#047857' },
   transmisi: { fill: '#c084fc', stroke: '#7e22ce' },
+  ipal_tpst: { fill: '#f472b6', stroke: '#be185d' },
+  ipal_2: { fill: '#22d3ee', stroke: '#0e7490' },
   patok_kipp: { fill: '#ef4444', stroke: '#ffffff' },
   patok_subwp: { fill: '#0284c7', stroke: '#ffffff' },
   plang_bmn: { fill: '#00f5c4', stroke: '#000000' }
@@ -1210,7 +1212,7 @@ function scheduleLabelUpdate() {
 }
 map.on('zoomend moveend', scheduleLabelUpdate);
 updateParcelLabels();
-const LAYER_NAMES = { kipp: 'KIPP 1A', subwp: 'SubWP 1B', ipa: 'IPA', transmisi: 'Transmisi 1', patok_kipp: 'Patok KIPP 1A', patok_subwp: 'Patok SubWP 1B', plang_bmn: 'Plang BMN' };
+const LAYER_NAMES = { kipp: 'KIPP 1A', subwp: 'SubWP 1B', ipa: 'IPA', transmisi: 'Transmisi 1', ipal_tpst: 'IPAL 1 dan TPST', ipal_2: 'IPAL 2', patok_kipp: 'Patok KIPP 1A', patok_subwp: 'Patok SubWP 1B', plang_bmn: 'Plang BMN' };
 const _matches = matches;
 matches = function (q) {
   const raw = q.trim(), ql = raw.toLowerCase();
@@ -1307,7 +1309,7 @@ function fitAllBidang(animate = false) {
   }
 }
 if (allBounds) {
-  ATLAS.unshift({ n: 'IKN — Bidang Tanah KIPP, SubWP, IPA, Transmisi', lat: allBounds.getCenter().lat, lng: allBounds.getCenter().lng, z: 14, base: 'sat', ov: false });
+  ATLAS.unshift({ n: 'IKN — Bidang Tanah KIPP, SubWP, IPA, Transmisi, IPAL 1-2 & TPST', lat: allBounds.getCenter().lat, lng: allBounds.getCenter().lng, z: 14, base: 'sat', ov: false });
   setLayer('tanah', false);   // sembunyikan overlay contoh Bundaran HI
   resetView = function () { fitAllBidang(true); };
   if (!new URLSearchParams(location.search).get('lat')) {

@@ -26,6 +26,8 @@ window.SHEETS_CONFIG = {
     subwp: 'SubWP 1B',
     ipa: 'IPA',
     transmisi: 'Transmisi 1',
+    ipal_tpst: 'IPAL 1 dan TPST',
+    ipal_2: 'IPAL 2',
     patok_kipp: 'Patok KIPP 1A',
     patok_subwp: 'Patok SubWP 1B',
     plang_bmn: 'Plang BMN'

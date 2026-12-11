@@ -102,6 +102,8 @@ body.dark .cari-reset{color:var(--muted)}
 .sr-subwp{border-left-color:#3b82f6}.sr-subwp .sr-badge{background:#dbeafe;color:#1d4ed8}
 .sr-ipa{border-left-color:#10b981}.sr-ipa .sr-badge{background:#d1fae5;color:#047857}
 .sr-transmisi{border-left-color:#a855f7}.sr-transmisi .sr-badge{background:#f3e8ff;color:#7e22ce}
+.sr-ipal_tpst{border-left-color:#ec4899}.sr-ipal_tpst .sr-badge{background:#fce7f3;color:#be185d}
+.sr-ipal_2{border-left-color:#06b6d4}.sr-ipal_2 .sr-badge{background:#cffafe;color:#0e7490}
 .sr-patok_kipp{border-left-color:#ef4444}.sr-patok_kipp .sr-badge{background:#fee2e2;color:#b91c1c}
 .sr-patok_subwp{border-left-color:#0284c7}.sr-patok_subwp .sr-badge{background:#e0f2fe;color:#0369a1}
 .sr-plang_bmn{border-left-color:#00d4aa}.sr-plang_bmn .sr-badge{background:#ccfbf1;color:#0f766e}
