@@ -1095,10 +1095,11 @@ function searchBidangTab(v) {
 renderCariTab();
 
 /* ---------- Export Peta PDF (Template PU / IKN — Semua Elemen Bisa Diedit) ---------- */
-let pdfInsetMap = null, pdfInsetRect = null, pdfInsetBidang = null, pdfAutoFit = true;
+let pdfInsetMap = null, pdfInsetRect = null, pdfInsetBidang = null, pdfAutoFit = true, pdfIsPrinting = false;
 const pdfLegendLabels = {};
 
 function fitPdfSheet() {
+  if (pdfIsPrinting) return;
   const sheet = $('pdfSheet'), ov = $('pdfOverlay');
   if (!sheet || !ov || !document.body.classList.contains('pdf-mode')) return;
   const isDesk = window.innerWidth >= 769;
@@ -1374,24 +1375,33 @@ function openPdfPreview() {
 }
 
 function triggerPdfPrint() {
+  pdfIsPrinting = true;
+  const sheet = $('pdfSheet'), ov = $('pdfOverlay');
   const wasMeja = document.body.classList.contains('pdf-meja-open');
   if (wasMeja) {
     document.body.classList.remove('pdf-meja-open');
     $('panelMeja').classList.remove('on');
   }
+  if (sheet) { sheet.style.transform = ''; sheet.style.marginBottom = ''; }
+  if (ov) { ov.style.paddingTop = '0px'; ov.style.paddingBottom = '0px'; }
   map.invalidateSize();
   if (pdfInsetMap) pdfInsetMap.invalidateSize();
   updatePdfLiveInfo();
   const restore = () => {
     window.removeEventListener('afterprint', restore);
-    if (wasMeja && document.body.classList.contains('pdf-mode')) {
-      document.body.classList.add('pdf-meja-open');
-      $('panelMeja').classList.add('on');
+    pdfIsPrinting = false;
+    if (ov) { ov.style.paddingBottom = ''; }
+    if (document.body.classList.contains('pdf-mode')) {
+      if (wasMeja) {
+        document.body.classList.add('pdf-meja-open');
+        $('panelMeja').classList.add('on');
+      }
       fitPdfSheet();
+      setTimeout(() => { map.invalidateSize(); if (pdfInsetMap) pdfInsetMap.invalidateSize(); }, 80);
     }
   };
   window.addEventListener('afterprint', restore);
-  setTimeout(() => window.print(), 150);
+  setTimeout(() => window.print(), 200);
 }
 
 function exitPdfPreview() {

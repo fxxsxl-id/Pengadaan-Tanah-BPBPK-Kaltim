@@ -164,9 +164,9 @@ body.dark .meja-fbtn.danger{border-color:rgba(239,68,68,.35)}
 .pdf-topbar{position:fixed;top:0;left:0;right:0;height:48px;background:#0f172a;color:#f8fafc;display:flex;align-items:center;justify-content:space-between;padding:0 18px;font-size:12px;z-index:2600;box-shadow:0 2px 10px rgba(0,0,0,.3);gap:10px}
 .pdf-top-sel{background:#1e293b;color:#f8fafc;border:1px solid #334155;border-radius:14px;padding:5px 10px;font-size:11.5px;outline:none}
 .pdf-sheet{background:#fff;color:#000;box-shadow:0 16px 48px rgba(0,0,0,.5);padding:8px;flex-shrink:0;transform-origin:top center;transition:transform .2s ease}
-.pdf-sheet.a4-land{width:282mm;height:195mm}
-.pdf-sheet.a4-port{width:195mm;height:282mm}
-.pdf-sheet.a3-land{width:404mm;height:282mm}
+.pdf-sheet.a4-land{width:260mm;height:168mm}
+.pdf-sheet.a4-port{width:176mm;height:248mm}
+.pdf-sheet.a3-land{width:380mm;height:255mm}
 .pdf-layout{width:100%;height:100%;display:flex;gap:8px}
 .pdf-sheet.a4-port .pdf-layout{flex-direction:column}
 
@@ -268,6 +268,7 @@ body.pdf-mode .base-blue-grid{display:none!important}
 .pdf-meta-txt{font-size:7.2px;color:#000;line-height:1.45}
 
 body.pdf-mode #mapWrapper{position:absolute!important;inset:0!important;z-index:1!important}
+body.pdf-mode #map{background:#e2e8f0!important}
 body.pdf-mode .rail,body.pdf-mode .search-pill,body.pdf-mode .top-right,body.pdf-mode .tools,body.pdf-mode .a11y,body.pdf-mode .layers-btn,body.pdf-mode .scale-box,body.pdf-mode .mini-i,body.pdf-mode .panel,body.pdf-mode .info,body.pdf-mode .toolbar{display:none!important}
 body.pdf-mode #panelMeja.on{display:flex!important;left:0!important;top:48px!important;z-index:2650!important;box-shadow:4px 0 24px rgba(0,0,0,.35)!important}
 body.pdf-mode #panelMeja .cari-top{display:none}
@@ -309,7 +310,7 @@ body.pdf-mode #panelMeja .cari-top{display:none}
   .pdf-top-sel{font-size:11px;padding:5px 6px}
 }
 @media print{
-  html,body{width:auto!important;height:auto!important;overflow:visible!important;background:#fff!important;margin:0!important;padding:0!important}
+  html,body{width:auto!important;height:auto!important;overflow:hidden!important;background:#fff!important;margin:0!important;padding:0!important}
   body > :not(#pdfOverlay),
   body.pdf-mode #panelMeja,
   body.pdf-mode #panelMeja.on,
@@ -317,8 +318,12 @@ body.pdf-mode #panelMeja .cari-top{display:none}
   .pdf-topbar,
   .pdf-zoom-ctl{display:none!important}
   body.pdf-meja-open .pdf-overlay,
-  .pdf-overlay{position:static!important;padding:0!important;margin:0!important;background:#fff!important;overflow:visible!important;display:block!important}
-  .pdf-sheet{box-shadow:none!important;padding:0!important;margin:0 auto!important;width:100%!important;height:100vh!important;transform:none!important}
+  .pdf-overlay{position:static!important;width:auto!important;height:auto!important;padding:0!important;margin:0!important;background:#fff!important;overflow:hidden!important;display:block!important}
+  .pdf-sheet{box-shadow:none!important;padding:0!important;margin:0 auto!important;transform:none!important;overflow:hidden!important;break-inside:avoid!important;page-break-inside:avoid!important;page-break-after:avoid!important;break-after:avoid!important}
+  .pdf-sheet.a4-land{width:260mm!important;height:168mm!important;max-height:168mm!important}
+  .pdf-sheet.a4-port{width:176mm!important;height:248mm!important;max-height:248mm!important}
+  .pdf-sheet.a3-land{width:380mm!important;height:255mm!important;max-height:255mm!important}
+  .pdf-layout{width:100%!important;height:100%!important;overflow:hidden!important}
   .pdf-ed:empty:before{content:''!important}
   *{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
 }
