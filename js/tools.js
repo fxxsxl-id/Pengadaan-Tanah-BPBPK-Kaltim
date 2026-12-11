@@ -282,22 +282,12 @@ const MENU_GROUPS = [
     ['Katalog Data', 'layersModal', 'katalog']
   ],
   [
-    ['Brankas Elektronik', 'brankas', 'brankas'],
-    ['Koleksi', 'koleksi', 'koleksi'],
     ['Pengukuran', 'ukur', 'ukur'],
     ['Digitasi', 'digit', 'digit'],
-    ['Radius Aksesibilitas', 'radius', 'radius'],
-    ['Legenda Pola Ruang', 'legenda', 'legenda'],
-    ['Rute & Navigasi', 'rute', 'rute'],
-    ['Analisis Spasial Area', 'analisis', 'analisis'],
-    ['Swaplotting', 'swap', 'swap'],
     ['Buat Layer Baru', 'data', 'layer']
   ],
   [
-    ['Cetak / Export PDF', 'pdf', 'pdf'],
-    ['3D Kadaster', 'd3', 'd3'],
-    ['Atlas', 'atlas', 'ext'],
-    ['Peta Lainnya', 'dark', 'ext']
+    ['Cetak / Export PDF', 'pdf', 'pdf']
   ]
 ];
 
@@ -760,9 +750,11 @@ const SquareMarker = L.CircleMarker.extend({
 });
 
 let allBounds = null;
+const bidangByUid = {};
 (window.BIDANG || []).forEach(b => {
   const isPt = b.gtype === 'Point';
   const col = BCOL[b.id] || { fill: '#fdbb4b', stroke: '#1e9e55' };
+  let fIdx = 0;
   const lyr = L.geoJSON(b.geojson, {
     renderer: canvasRenderer,
     style: { color: col.stroke, weight: 1.4, fillColor: col.fill, fillOpacity: .78, smoothFactor: 1.2 },
@@ -771,28 +763,32 @@ let allBounds = null;
       : L.circleMarker(ll, { renderer: canvasRenderer, radius: 4, color: col.stroke, weight: 1.5, fillColor: col.fill, fillOpacity: 0.95 })
     ) : undefined,
     onEachFeature: (f, l) => {
-      l.on('click', e => { if (window.toolMode || document.body.classList.contains('pdf-mode')) return; L.DomEvent.stopPropagation(e); showAttr(b.name, f.properties, l, e.latlng); });
+      const uid = b.id + '_' + (++fIdx);
+      l.on('click', e => { if (window.toolMode || document.body.classList.contains('pdf-mode')) return; L.DomEvent.stopPropagation(e); showAttr(b.name, l.feature.properties, l, e.latlng); });
       const p = f.properties;
+      let idxItem;
       if (isPt) {
         const ll = l.getLatLng();
         const pid = p.Nomor !== undefined && p.Nomor !== '' ? String(p.Nomor) : (p.Id !== undefined && p.Id !== '' ? String(p.Id) : '');
         const pNama = p.Nama || p.Name || '';
         const pSub = 'Tahun Terpasang: ' + (p.Tahun_Terpasang || p.Tahun || '2025') + (p.Keterangan ? ' · ' + p.Keterangan : '');
-        bidangIndex.push({
+        idxItem = {
           id: b.id, isPoint: true, nis: pid ? 'P.' + pid : '', owner: pNama, luas: pSub,
           ring: null, bounds: L.latLngBounds(ll, ll),
           label: pNama ? (b.name + ' · ' + pNama) : (b.name + (pid ? ' · Nomor ' + pid : '')),
           key: ('patok plang ' + b.name + ' nomor ' + pid + ' ' + Object.values(p).join(' ')).toLowerCase(),
           lat: ll.lat, lng: ll.lng
-        });
+        };
       } else {
         const r = polyRing(l), c = polyCenter(l, r), bnd = l.getBounds();
         const nis = p.NIS || p.nis || '';
         const owner = p.Pemilik || p.PEMILIK || p.Menguasai || p.TEXTSTRING || '';
         const rawLuas = p.Luas_M2 || p.Luas_m2 || (r && r.length >= 3 ? Math.round(polyArea(r)) : '');
         const luas = rawLuas !== '' && !isNaN(Number(rawLuas)) ? Number(rawLuas).toLocaleString('id-ID') + ' m²' : (rawLuas ? rawLuas + ' m²' : '-');
-        bidangIndex.push({ id: b.id, nis, owner, luas, ring: r, bounds: bnd, label: b.name + ' · NIS ' + (nis || '-') + ' · ' + owner, key: Object.values(p).join(' ').toLowerCase(), lat: c.lat, lng: c.lng });
+        idxItem = { id: b.id, nis, owner, luas, ring: r, bounds: bnd, label: b.name + ' · NIS ' + (nis || '-') + ' · ' + owner, key: Object.values(p).join(' ').toLowerCase(), lat: c.lat, lng: c.lng };
       }
+      bidangIndex.push(idxItem);
+      bidangByUid[uid.toLowerCase()] = { feature: f, layer: l, item: idxItem, meta: b, isPt };
     }
   });
   bidangLayers[b.id] = lyr; state[b.id] = true; mejaLayers[b.id] = true;
@@ -1376,6 +1372,8 @@ function openPdfPreview() {
 
 function triggerPdfPrint() {
   pdfIsPrinting = true;
+  const isMob = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+  if (isMob) document.body.classList.add('pdf-mobile-print');
   const sheet = $('pdfSheet'), ov = $('pdfOverlay');
   const wasMeja = document.body.classList.contains('pdf-meja-open');
   if (wasMeja) {
@@ -1390,6 +1388,7 @@ function triggerPdfPrint() {
   const restore = () => {
     window.removeEventListener('afterprint', restore);
     pdfIsPrinting = false;
+    document.body.classList.remove('pdf-mobile-print');
     if (ov) { ov.style.paddingBottom = ''; }
     if (document.body.classList.contains('pdf-mode')) {
       if (wasMeja) {
@@ -1434,3 +1433,119 @@ map.on('zoomend', () => {
   updatePdfLiveInfo();
 });
 map.on('moveend', updatePdfLiveInfo);
+
+/* ---------- Sinkronisasi Otomatis Atribut dari Google Sheets ---------- */
+function parseCsvRows(text) {
+  const rows = [];
+  let row = [], cell = '', inQ = false;
+  const s = text.replace(/^\uFEFF/, '');
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (inQ) {
+      if (ch === '"' && s[i + 1] === '"') { cell += '"'; i++; }
+      else if (ch === '"') inQ = false;
+      else cell += ch;
+    } else {
+      if (ch === '"') inQ = true;
+      else if (ch === ',') { row.push(cell); cell = ''; }
+      else if (ch === '\r') { /* skip */ }
+      else if (ch === '\n') { row.push(cell); rows.push(row); row = []; cell = ''; }
+      else cell += ch;
+    }
+  }
+  if (cell.length || row.length) { row.push(cell); rows.push(row); }
+  return rows;
+}
+
+function extractSheetId(urlOrId) {
+  if (!urlOrId) return '';
+  const m = String(urlOrId).trim().match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
+  if (m) return m[1];
+  return /^[a-zA-Z0-9-_]{20,}$/.test(String(urlOrId).trim()) ? String(urlOrId).trim() : '';
+}
+
+async function syncFromGoogleSheets() {
+  const cfg = window.SHEETS_CONFIG;
+  if (!cfg) return;
+  const sheetId = extractSheetId(cfg.spreadsheetUrl);
+  const csvUrls = cfg.csvUrls || {};
+  const tabs = cfg.tabs || {};
+  const jobs = [];
+
+  (window.BIDANG || []).forEach(b => {
+    const customUrl = csvUrls[b.id] ? String(csvUrls[b.id]).trim() : '';
+    if (customUrl) {
+      jobs.push({ id: b.id, urls: [customUrl] });
+    } else if (sheetId && tabs[b.id]) {
+      const t = String(tabs[b.id]).trim();
+      const cand = [t];
+      if (t.includes(' ')) cand.push(t.replace(/\s+/g, '_'));
+      jobs.push({
+        id: b.id,
+        urls: cand.map(name => `https://docs.google.com/spreadsheets/d/${sheetId}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(name)}`)
+      });
+    }
+  });
+  if (!jobs.length) return;
+
+  let updated = 0;
+  await Promise.allSettled(jobs.map(async job => {
+    const prefix = job.id.toLowerCase() + '_';
+    for (const baseUrl of job.urls) {
+      const sep = baseUrl.includes('?') ? '&' : '?';
+      const res = await fetch(baseUrl + sep + '_t=' + Date.now(), { cache: 'no-store' });
+      if (!res.ok) continue;
+      const txt = await res.text();
+      if (!txt || txt.trim().startsWith('<!DOCTYPE') || txt.trim().startsWith('<html')) continue;
+      const rows = parseCsvRows(txt);
+      if (rows.length < 2) continue;
+      const headers = rows[0].map(h => h.trim());
+      const uidCol = headers.findIndex(h => h.toLowerCase() === 'uid');
+      if (uidCol < 0) continue;
+
+      let matchedThisJob = 0;
+      for (let r = 1; r < rows.length; r++) {
+        const cols = rows[r];
+        const uid = (cols[uidCol] || '').trim().toLowerCase();
+        if (!uid || !uid.startsWith(prefix) || !bidangByUid[uid]) continue;
+        const entry = bidangByUid[uid];
+        const props = {};
+        headers.forEach((h, idx) => {
+          if (!h || idx === uidCol) return;
+          props[h] = (cols[idx] !== undefined ? cols[idx] : '').trim();
+        });
+        entry.feature.properties = props;
+        const p = props, it = entry.item, b = entry.meta;
+        if (entry.isPt) {
+          const pid = p.Nomor !== undefined && p.Nomor !== '' ? String(p.Nomor) : (p.Id !== undefined && p.Id !== '' ? String(p.Id) : '');
+          const pNama = p.Nama || p.Name || '';
+          const pSub = 'Tahun Terpasang: ' + (p.Tahun_Terpasang || p.Tahun || '2025') + (p.Keterangan ? ' · ' + p.Keterangan : '');
+          it.nis = pid ? 'P.' + pid : '';
+          it.owner = pNama;
+          it.luas = pSub;
+          it.label = pNama ? (b.name + ' · ' + pNama) : (b.name + (pid ? ' · Nomor ' + pid : ''));
+          it.key = ('patok plang ' + b.name + ' nomor ' + pid + ' ' + Object.values(p).join(' ')).toLowerCase();
+        } else {
+          const nis = p.NIS || p.nis || '';
+          const owner = p.Pemilik || p.PEMILIK || p.Menguasai || p.TEXTSTRING || '';
+          const rawLuas = p.Luas_M2 || p.Luas_m2 || (it.ring && it.ring.length >= 3 ? Math.round(polyArea(it.ring)) : '');
+          const luas = rawLuas !== '' && !isNaN(Number(rawLuas)) ? Number(rawLuas).toLocaleString('id-ID') + ' m²' : (rawLuas ? rawLuas + ' m²' : '-');
+          it.nis = nis;
+          it.owner = owner;
+          it.luas = luas;
+          it.label = b.name + ' · NIS ' + (nis || '-') + ' · ' + owner;
+          it.key = Object.values(p).join(' ').toLowerCase();
+        }
+        matchedThisJob++;
+        updated++;
+      }
+      if (matchedThisJob > 0) break;
+    }
+  }));
+
+  if (updated > 0) {
+    updateParcelLabels();
+    toast('Data disinkronkan dari Google Sheets (' + updated + ' objek)');
+  }
+}
+syncFromGoogleSheets();
