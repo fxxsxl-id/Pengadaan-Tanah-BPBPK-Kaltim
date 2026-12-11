@@ -410,7 +410,7 @@ function removeMejaLayer(id) {
 function zoomMejaLayer(id) {
   if (bidangLayers[id]) {
     const b = bidangLayers[id].getBounds();
-    if (b.isValid()) map.fitBounds(b, { padding: [50, 50], maxZoom: 18 });
+    if (b.isValid()) map.fitBounds(b, getBidangFitOpts());
   } else {
     map.flyTo(D.center, D.zoom);
   }
@@ -959,10 +959,40 @@ function panelSearch(v) {
   const m = matches(v);
   $('cariRes').innerHTML = m.length ? renderSearchRows(m) : (v.trim() ? '<div class="empty">Tidak ditemukan</div>' : '');
 }
+function getBidangFitOpts() {
+  const isMob = window.innerWidth <= 640;
+  return isMob
+    ? { paddingTopLeft: [16, 56], paddingBottomRight: [20, 72], maxZoom: 18 }
+    : { paddingTopLeft: [96, 72], paddingBottomRight: [68, 48], maxZoom: 18 };
+}
+let userMovedInitialView = false;
+let autoFittingBidang = false;
+function fitAllBidang(animate = false) {
+  if (!allBounds || !allBounds.isValid()) return;
+  autoFittingBidang = true;
+  try {
+    map.invalidateSize(false);
+    map.fitBounds(allBounds, { ...getBidangFitOpts(), animate });
+  } finally {
+    setTimeout(() => { autoFittingBidang = false; }, animate ? 400 : 50);
+  }
+}
 if (allBounds) {
   ATLAS.unshift({ n: 'IKN — Bidang Tanah KIPP, SubWP, IPA, Transmisi', lat: allBounds.getCenter().lat, lng: allBounds.getCenter().lng, z: 14, base: 'sat', ov: false });
   setLayer('tanah', false);   // sembunyikan overlay contoh Bundaran HI
-  if (!new URLSearchParams(location.search).get('lat')) map.fitBounds(allBounds, { padding: [60, 60] });
+  resetView = function () { fitAllBidang(true); };
+  if (!new URLSearchParams(location.search).get('lat')) {
+    fitAllBidang(false);
+    requestAnimationFrame(() => { if (!userMovedInitialView) fitAllBidang(false); });
+    map.once('dragstart', () => { userMovedInitialView = true; });
+    map.on('zoomstart', () => { if (!autoFittingBidang) userMovedInitialView = true; });
+    let _fitResizeT = 0;
+    window.addEventListener('resize', () => {
+      if (userMovedInitialView) return;
+      clearTimeout(_fitResizeT);
+      _fitResizeT = setTimeout(() => { fitAllBidang(false); }, 150);
+    });
+  }
 }
 
 /* ---------- Pin lokasi (marker biru tua seperti BHUMI) ---------- */

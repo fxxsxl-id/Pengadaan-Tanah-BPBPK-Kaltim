@@ -50,6 +50,7 @@ const bases = {
 
 map = L.map('map', {
   center: D.center, zoom: D.zoom, zoomControl: false, attributionControl: false, maxZoom: 24,
+  zoomSnap: 0.1, zoomDelta: 1,
   preferCanvas: true, bounceAtZoomLimits: false, inertiaDeceleration: 3000
 });
 const canvasRenderer = L.canvas({ padding: 0.35 });
@@ -190,8 +191,223 @@ function setBasemapOpacity(val) {
 }
 function toggle3D() { const on = $('mapWrapper').classList.toggle('mode-3d'); $('btn3d').classList.toggle('on', on); }
 function resetView() { map.flyTo(D.center, D.zoom); }
+
+/* ---- Lokasi Saya (High-Accuracy Live Geolocation) ---- */
+let locWatchId = null;
+let locMarker = null;
+let locCircle = null;
+let locLastFix = null;
+let locFollowing = false;
+let locHasFlown = false;
+let locFallbackTried = false;
+
+map.createPane('userLocation');
+map.getPane('userLocation').style.zIndex = 650;
+
+map.on('dragstart', () => {
+  if (locWatchId !== null && locFollowing) {
+    locFollowing = false;
+    updateLocateBtn();
+  }
+});
+
+function updateLocateBtn(loading = false) {
+  const btn = $('btnLocate');
+  if (!btn) return;
+  btn.classList.toggle('loc-loading', loading);
+  btn.classList.toggle('on', !loading && locWatchId !== null && locFollowing);
+  btn.classList.toggle('loc-idle', !loading && locWatchId !== null && !locFollowing);
+  btn.title = locWatchId === null
+    ? 'Lokasi Saya'
+    : (locFollowing ? 'Pelacakan aktif (klik untuk matikan)' : 'Pusatkan ke Lokasi Saya');
+}
+
+function formatAccuracy(acc) {
+  if (!isFinite(acc)) return '-';
+  return acc >= 1000 ? `${(acc / 1000).toFixed(2)} km` : `${Math.round(acc)} m`;
+}
+
+function smartLocateZoom(acc) {
+  if (acc <= 20) return 19;
+  if (acc <= 50) return 18;
+  if (acc <= 150) return 17;
+  if (acc <= 500) return 16;
+  if (locCircle) {
+    const z = map.getBoundsZoom(locCircle.getBounds(), false, [60, 60]);
+    return Math.max(13, Math.min(16, z));
+  }
+  return 15;
+}
+
+function buildLocIcon(heading) {
+  const hasHeading = typeof heading === 'number' && !isNaN(heading);
+  const arrow = hasHeading
+    ? `<span class="user-loc-heading" style="transform:rotate(${heading}deg)"></span>`
+    : '';
+  return L.divIcon({
+    className: 'user-loc-icon',
+    html: `<div class="user-loc-wrap"><span class="user-loc-pulse"></span>${arrow}<span class="user-loc-dot"></span></div>`,
+    iconSize: [22, 22],
+    iconAnchor: [11, 11],
+    popupAnchor: [0, -12]
+  });
+}
+
+function buildLocPopup(lat, lng, acc) {
+  const badge = acc <= 25
+    ? '<span class="loc-badge hi">Sangat Akurat</span>'
+    : acc <= 100
+      ? '<span class="loc-badge mid">Akurat</span>'
+      : '<span class="loc-badge lo">Perkiraan</span>';
+  const coordStr = `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+  return `<div class="loc-pop">
+    <div class="loc-pop-head"><b>Lokasi Anda</b>${badge}</div>
+    <div class="loc-pop-row">Koordinat: <code>${coordStr}</code></div>
+    <div class="loc-pop-row">Akurasi: <b>± ${formatAccuracy(acc)}</b></div>
+    <div class="loc-pop-acts">
+      <button type="button" class="loc-pop-copy" onclick="copyLocCoord('${coordStr}')">Salin</button>
+      <button type="button" class="loc-pop-stop" onclick="stopLocate(true)">Matikan</button>
+    </div>
+  </div>`;
+}
+
+function copyLocCoord(text) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(() => toast('Koordinat disalin: ' + text), () => toast('Koordinat: ' + text));
+  } else {
+    toast('Koordinat: ' + text);
+  }
+}
+
+function stopLocate(showMsg = false) {
+  if (locWatchId !== null) {
+    navigator.geolocation.clearWatch(locWatchId);
+    locWatchId = null;
+  }
+  if (locMarker) { map.removeLayer(locMarker); locMarker = null; }
+  if (locCircle) { map.removeLayer(locCircle); locCircle = null; }
+  locLastFix = null;
+  locFollowing = false;
+  locHasFlown = false;
+  locFallbackTried = false;
+  updateLocateBtn(false);
+  if (showMsg) toast('Pelacakan lokasi dimatikan');
+}
+
+function handleLocPosition(pos) {
+  const { latitude: lat, longitude: lng, accuracy: acc, heading } = pos.coords;
+  const now = Date.now();
+
+  // Abaikan lonjakan bacaan kasar sesaat setelah kunci GPS yang jauh lebih akurat
+  if (locLastFix && (now - locLastFix.time) < 15000 && locLastFix.acc <= 30 && acc > locLastFix.acc * 3) {
+    return;
+  }
+
+  const prevFix = locLastFix;
+  locLastFix = { lat, lng, acc, heading, time: now };
+  const latlng = L.latLng(lat, lng);
+
+  if (!locCircle) {
+    locCircle = L.circle(latlng, {
+      radius: Math.max(acc, 2),
+      pane: 'userLocation',
+      color: '#1a73e8',
+      weight: 1.5,
+      opacity: 0.45,
+      fillColor: '#1a73e8',
+      fillOpacity: 0.14,
+      interactive: false
+    }).addTo(map);
+  } else {
+    locCircle.setLatLng(latlng);
+    locCircle.setRadius(Math.max(acc, 2));
+  }
+
+  if (!locMarker) {
+    locMarker = L.marker(latlng, {
+      icon: buildLocIcon(heading),
+      pane: 'userLocation',
+      zIndexOffset: 1000
+    }).addTo(map);
+    locMarker.bindPopup(buildLocPopup(lat, lng, acc), { maxWidth: 260 });
+  } else {
+    locMarker.setLatLng(latlng);
+    if (!prevFix || prevFix.heading !== heading) locMarker.setIcon(buildLocIcon(heading));
+    locMarker.setPopupContent(buildLocPopup(lat, lng, acc));
+  }
+
+  $('coord').textContent = `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+  updateLocateBtn(false);
+
+  if (!locHasFlown) {
+    locHasFlown = true;
+    map.flyTo(latlng, smartLocateZoom(acc), { duration: 1.1 });
+    toast(`Lokasi ditemukan (± ${formatAccuracy(acc)})`);
+  } else if (locFollowing) {
+    const moved = prevFix ? latlng.distanceTo([prevFix.lat, prevFix.lng]) : 0;
+    const improvedSignificantly = prevFix && prevFix.acc > 100 && acc <= 30;
+    if (improvedSignificantly) {
+      map.flyTo(latlng, smartLocateZoom(acc), { duration: 0.8 });
+      toast(`Akurasi diperbarui (± ${formatAccuracy(acc)})`);
+    } else if (moved >= 2) {
+      map.panTo(latlng, { animate: true, duration: 0.5 });
+    }
+  }
+}
+
+function handleLocError(err) {
+  // Jika mode akurasi tinggi timeout sebelum dapat posisi pertama, coba fallback jaringan sekali
+  if (!locHasFlown && !locFallbackTried && (err.code === err.TIMEOUT || err.code === err.POSITION_UNAVAILABLE)) {
+    locFallbackTried = true;
+    if (locWatchId !== null) navigator.geolocation.clearWatch(locWatchId);
+    toast('Sinyal GPS lemah, mencoba lokasi jaringan...');
+    locWatchId = navigator.geolocation.watchPosition(handleLocPosition, handleLocError, {
+      enableHighAccuracy: false,
+      timeout: 12000,
+      maximumAge: 30000
+    });
+    return;
+  }
+
+  stopLocate(false);
+  if (err.code === err.PERMISSION_DENIED) {
+    toast('Izin lokasi ditolak. Aktifkan izin lokasi di browser.');
+  } else if (err.code === err.POSITION_UNAVAILABLE) {
+    toast('Posisi tidak tersedia. Pastikan GPS/Layanan Lokasi aktif.');
+  } else if (err.code === err.TIMEOUT) {
+    toast('Waktu pencarian lokasi habis. Coba lagi.');
+  } else {
+    toast('Gagal mendapatkan lokasi.');
+  }
+}
+
 function locate() {
-  if (!navigator.geolocation) return toast('Geolokasi tidak didukung');
-  navigator.geolocation.getCurrentPosition(p => map.flyTo([p.coords.latitude, p.coords.longitude], 17), () => toast('Lokasi tidak diizinkan'));
+  if (!navigator.geolocation) return toast('Geolokasi tidak didukung browser ini');
+  if (!window.isSecureContext && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
+    return toast('Lokasi Saya membutuhkan koneksi HTTPS atau localhost');
+  }
+
+  // Jika pelacakan sudah aktif: pusatkan kembali bila peta digeser, atau matikan bila sudah terpusat
+  if (locWatchId !== null) {
+    if (!locFollowing && locLastFix) {
+      locFollowing = true;
+      updateLocateBtn(false);
+      map.flyTo([locLastFix.lat, locLastFix.lng], Math.max(map.getZoom(), smartLocateZoom(locLastFix.acc)), { duration: 0.8 });
+      return;
+    }
+    return stopLocate(true);
+  }
+
+  locFollowing = true;
+  locHasFlown = false;
+  locFallbackTried = false;
+  updateLocateBtn(true);
+  toast('Mencari lokasi akurat...');
+
+  locWatchId = navigator.geolocation.watchPosition(handleLocPosition, handleLocError, {
+    enableHighAccuracy: true,
+    timeout: 20000,
+    maximumAge: 0
+  });
 }
 function toggleDark() { document.body.classList.toggle('dark'); }
