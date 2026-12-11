@@ -636,6 +636,8 @@ function clearSelectedParcel() {
   }
   selectedLayer = null;
   selectedRing = null;
+  infoHits = [];
+  infoHitIdx = 0;
   selectedEdgeGroup.clearLayers();
   $('info').classList.remove('on');
 }
@@ -659,11 +661,70 @@ function analyzeParcel() {
   toast('Analisis Bidang: ' + (curProps.Luas_M2 || curProps.Luas_m2 || curProps['Luas (m²)'] || '-') + ' m² · ' + (curProps.Alas_Hak || curProps.alas_hak || curProps.ALAS_HAK || curProps['Tipe Hak'] || '-'));
 }
 
-function showAttr(title, p, layer, latlng) {
+let infoHits = [], infoHitIdx = 0;
+
+function pointInRingGroup(pt, rings) {
+  if (!rings || !rings.length) return false;
+  if (!inPoly(pt, rings[0])) return false;
+  for (let i = 1; i < rings.length; i++) if (inPoly(pt, rings[i])) return false;
+  return true;
+}
+function pointInLayerPolygon(pt, layer) {
+  if (!layer || !layer.getLatLngs) return false;
+  const ll = layer.getLatLngs();
+  if (!Array.isArray(ll) || !ll.length) return false;
+  if ('lat' in ll[0]) return inPoly(pt, ll);
+  if (Array.isArray(ll[0]) && ll[0].length && 'lat' in ll[0][0]) return pointInRingGroup(pt, ll);
+  return ll.some(poly => Array.isArray(poly) && pointInRingGroup(pt, poly));
+}
+function findOverlappingPolygons(latlng, primaryLayer, primaryTitle) {
+  const hits = [];
+  const seen = new Set();
+  if (primaryLayer && primaryLayer.feature) {
+    hits.push({ title: primaryTitle, props: primaryLayer.feature.properties, layer: primaryLayer, latlng });
+    seen.add(primaryLayer);
+  }
+  bidangIndex.forEach(x => {
+    if (x.isPoint || !x.layer || seen.has(x.layer) || !state[x.id]) return;
+    if (!x.bounds || !x.bounds.contains(latlng)) return;
+    const flt = (layerFilters[x.id] || '').trim().toLowerCase();
+    if (flt && !x.key.includes(flt)) return;
+    if (pointInLayerPolygon(latlng, x.layer)) {
+      seen.add(x.layer);
+      hits.push({
+        title: x.metaName || LAYER_NAMES[x.id] || x.id,
+        props: (x.layer.feature && x.layer.feature.properties) || {},
+        layer: x.layer,
+        latlng
+      });
+    }
+  });
+  return hits;
+}
+function showAttrList(hits, idx = 0) {
+  if (!hits || !hits.length) return;
+  infoHits = hits;
+  infoHitIdx = Math.max(0, Math.min(idx, hits.length - 1));
+  const h = infoHits[infoHitIdx];
+  showAttr(h.title, h.props, h.layer, h.latlng, true);
+}
+function stepInfoPage(delta) {
+  const next = infoHitIdx + delta;
+  if (next < 0 || next >= infoHits.length) return;
+  infoHitIdx = next;
+  const h = infoHits[infoHitIdx];
+  showAttr(h.title, h.props, h.layer, h.latlng, true);
+}
+
+function showAttr(title, p, layer, latlng, fromPager = false) {
+  if (!fromPager) {
+    infoHits = [{ title, props: p, layer, latlng }];
+    infoHitIdx = 0;
+  }
   if (selectedLayer && selectedLayerBaseStyle && selectedLayer.setStyle) selectedLayer.setStyle(selectedLayerBaseStyle);
   selectedEdgeGroup.clearLayers();
   selectedLayer = layer;
-  selectedLayerBaseStyle = layer.options ? { color: layer.options.color, weight: layer.options.weight, fillColor: layer.options.fillColor, fillOpacity: layer.options.fillOpacity } : null;
+  selectedLayerBaseStyle = layer.options ? { color: layer.options.color, weight: layer.options.weight, opacity: layer.options.opacity, fillColor: layer.options.fillColor, fillOpacity: layer.options.fillOpacity } : null;
   if (layer.setStyle) {
     layer.setStyle({ color: '#dc2626', weight: 3.5, opacity: 1, fillColor: '#ff7043', fillOpacity: 0.45 });
     if (layer.bringToFront) layer.bringToFront();
@@ -685,6 +746,8 @@ function showAttr(title, p, layer, latlng) {
     `<tr><td>${k.replace(/_/g, ' ')}</td><td>: ${v === '' || v == null ? '' : v}</td></tr>`
   ).join('');
 
+  const totalPages = Math.max(1, infoHits.length);
+  const curPage = infoHitIdx + 1;
   const gmUrl = `https://www.google.com/maps?q=${curCenter.lat.toFixed(6)},${curCenter.lng.toFixed(6)}`;
   $('infoBody').innerHTML = `
     <table class="info-attrs">${rows}</table>
@@ -704,9 +767,9 @@ function showAttr(title, p, layer, latlng) {
       </button>
     </div>
     <div class="info-pager">
-      <button disabled>‹</button>
-      <span>1 dari 1</span>
-      <button disabled>›</button>
+      <button type="button" onclick="stepInfoPage(-1)" ${curPage <= 1 ? 'disabled' : ''} title="Bidang sebelumnya">‹</button>
+      <span>${curPage} dari ${totalPages}</span>
+      <button type="button" onclick="stepInfoPage(1)" ${curPage >= totalPages ? 'disabled' : ''} title="Bidang berikutnya">›</button>
     </div>`;
   $('info').classList.add('on');
   requestAnimationFrame(() => panSelectedClearOfInfo(layer, curCenter));
@@ -923,7 +986,12 @@ const bidangByUid = {};
     ) : undefined,
     onEachFeature: (f, l) => {
       const uid = b.id + '_' + (++fIdx);
-      l.on('click', e => { if (window.toolMode || document.body.classList.contains('pdf-mode')) return; L.DomEvent.stopPropagation(e); showAttr(b.name, l.feature.properties, l, e.latlng); });
+      l.on('click', e => {
+        if (window.toolMode || document.body.classList.contains('pdf-mode')) return;
+        L.DomEvent.stopPropagation(e);
+        if (!isPt) showAttrList(findOverlappingPolygons(e.latlng, l, b.name), 0);
+        else showAttr(b.name, l.feature.properties, l, e.latlng);
+      });
       const p = f.properties;
       let idxItem;
       if (isPt) {
@@ -946,7 +1014,7 @@ const bidangByUid = {};
         const owner = p.Pemilik || p.PEMILIK || p.Menguasai || p.TEXTSTRING || '';
         const rawLuas = p.Luas_M2 || p.Luas_m2 || (r && r.length >= 3 ? Math.round(polyArea(r)) : '');
         const luas = rawLuas !== '' && !isNaN(Number(rawLuas)) ? Number(rawLuas).toLocaleString('id-ID') + ' m²' : (rawLuas ? rawLuas + ' m²' : '-');
-        idxItem = { id: b.id, nis, owner, luas, ring: r, bounds: bnd, label: b.name + ' · NIS ' + (nis || '-') + ' · ' + owner, key: Object.values(p).join(' ').toLowerCase(), lat: c.lat, lng: c.lng };
+        idxItem = { id: b.id, nis, owner, luas, layer: l, metaName: b.name, ring: r, bounds: bnd, label: b.name + ' · NIS ' + (nis || '-') + ' · ' + owner, key: Object.values(p).join(' ').toLowerCase(), lat: c.lat, lng: c.lng };
       }
       bidangIndex.push(idxItem);
       bidangByUid[uid.toLowerCase()] = { feature: f, layer: l, item: idxItem, meta: b, isPt };
